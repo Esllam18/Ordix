@@ -24,3 +24,6 @@ After Dart changes run dart format lib test within each Flutter package, review 
 powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 ```
 Manual browser: verify both statuses, resize, switch theme in Settings, test unavailable database separately. English/Arabic and appearance are saved in device-local preferences. Verify by switching both, refreshing the same browser origin, and checking RTL at desktop and mobile widths. Final typography and native builds remain pending. No hosted CI. Existing httpx TestClient deprecation tracked; no change to validated API dependency versions in this slice. Newly introduced database dependencies remain to be resolved and tested locally. No real customer data or private documents.
+
+## Local identity smoke test
+Stop the API and client before pulling. Run init-local.ps1 again to apply 0002_identity, then run scripts/create-user.ps1 to create a synthetic local account (email and name prompts, hidden password confirmation). Restart the API and web. Login, reject wrong credentials, logout, and verify refresh requires login. Do not share credentials. See ADR 0004 for production blockers.

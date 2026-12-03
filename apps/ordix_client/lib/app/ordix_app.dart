@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../features/settings/presentation/preferences_controller.dart';
+import '../features/identity/presentation/login_page.dart';
+import '../features/identity/presentation/session_controller.dart';
 import '../features/workspace/presentation/workspace_shell.dart';
 
 class OrdixApp extends ConsumerWidget {
@@ -21,7 +23,9 @@ class OrdixApp extends ConsumerWidget {
       locale: Locale(preferences.language.name),
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: const WorkspaceShell(),
+      home: ref.watch(sessionProvider).session == null
+          ? const LoginPage()
+          : const WorkspaceShell(),
     );
   }
 }

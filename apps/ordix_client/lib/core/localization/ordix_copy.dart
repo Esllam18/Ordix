@@ -1,6 +1,17 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  signIn('Sign in', 'تسجيل الدخول'),
+  signOut('Sign out', 'تسجيل الخروج'),
+  loginHint('Access your workspace.', 'الدخول إلى مساحة عملك.'),
+  email('Email', 'البريد الإلكتروني'),
+  password('Password', 'كلمة المرور'),
+  requiredField('Required field', 'حقل مطلوب'),
+  showPassword('Show password', 'إظهار كلمة المرور'),
+  hidePassword('Hide password', 'إخفاء كلمة المرور'),
+  signingIn('Signing in…', 'جارٍ تسجيل الدخول…'),
+  invalidLogin('Invalid email or password.', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'),
+  sessionUnavailable('Service unavailable. Try again.', 'الخدمة غير متاحة. حاول مرة أخرى.'),
   designLab('Design Lab', 'مختبر التصميم'),
   labHint('Synthetic samples for component review. No business records.', 'عينات تجريبية لمراجعة المكونات، وليست سجلات عمل فعلية.'),
   searchSamples('Search samples', 'بحث في العينات'),

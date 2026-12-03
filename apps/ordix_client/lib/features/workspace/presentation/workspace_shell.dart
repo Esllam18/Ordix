@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../identity/presentation/session_controller.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../../../core/localization/ordix_copy.dart';
 import '../../settings/presentation/settings_page.dart';
 import '../../system/presentation/status_page.dart';
 
-class WorkspaceShell extends StatefulWidget {
+class WorkspaceShell extends ConsumerStatefulWidget {
   const WorkspaceShell({super.key});
 
   @override
-  State<WorkspaceShell> createState() => _WorkspaceShellState();
+  ConsumerState<WorkspaceShell> createState() => _WorkspaceShellState();
 }
 
-class _WorkspaceShellState extends State<WorkspaceShell> {
+class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   int section = 0;
   static const icons = [
     Icons.space_dashboard_outlined,
@@ -23,6 +25,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final session = ref.watch(sessionProvider);
     final nav = theme.extension<SignalNavigation>()!;
     final labels = [Copy.overview, Copy.system, Copy.settings]
         .map((label) => label.of(context)).toList();
@@ -44,6 +47,19 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
               tooltip: Copy.appearance.of(context),
               onPressed: () => setState(() => section = 2),
               icon: const Icon(Icons.contrast_outlined),
+            ),
+            IconButton(
+              tooltip: Copy.signOut.of(context),
+              onPressed: session.busy ? null : () async {
+                await ref.read(sessionProvider.notifier).logout();
+                if (!context.mounted) return;
+                if (ref.read(sessionProvider).error != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(Copy.sessionUnavailable.of(context))),
+                  );
+                }
+              },
+              icon: const Icon(Icons.logout),
             ),
             const SizedBox(width: 8),
           ],

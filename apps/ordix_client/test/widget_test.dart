@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ordix_client/app/ordix_app.dart';
+import 'package:ordix_client/features/identity/domain/session.dart';
+import 'package:ordix_client/features/identity/presentation/session_controller.dart';
 import 'package:ordix_client/features/settings/domain/workspace_preferences.dart';
 import 'package:ordix_client/features/settings/presentation/preferences_controller.dart';
 import 'package:ordix_client/features/system/domain/health_repository.dart';
@@ -36,6 +38,7 @@ void main() {
   Future<void> pumpApp(WidgetTester tester, {bool ready = true, FakePreferences? preferences}) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        initialSessionProvider.overrideWithValue(const Session(token: 'fake', displayName: 'Test', email: 'test@example.test')),
         healthRepositoryProvider.overrideWithValue(FakeHealthRepository(ready: ready)),
         preferencesRepositoryProvider.overrideWithValue(preferences ?? FakePreferences()),
       ],
