@@ -7,14 +7,17 @@ import 'features/settings/data/local_preferences_repository.dart';
 import 'features/settings/domain/workspace_preferences.dart';
 import 'features/settings/presentation/preferences_controller.dart';
 
+Future<PreferencesRepository> _loadRepository() async {
+  try {
+    return LocalPreferencesRepository(await SharedPreferences.getInstance());
+  } catch (_) {
+    return UnavailablePreferencesRepository();
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final PreferencesRepository repository;
-  try {
-    repository = LocalPreferencesRepository(await SharedPreferences.getInstance());
-  } catch (_) {
-    repository = UnavailablePreferencesRepository();
-  }
+  final repository = await _loadRepository();
   runApp(ProviderScope(
     overrides: [preferencesRepositoryProvider.overrideWithValue(repository)],
     child: const OrdixApp(),
