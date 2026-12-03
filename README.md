@@ -1,9 +1,11 @@
 # Ordix
-
 Order in every detail.
 
-An adaptive business workspace, built incrementally with Flutter, FastAPI and PostgreSQL. SIGNAL is the selected visual identity.
+Adaptive business workspace. Flutter + FastAPI + PostgreSQL (planned for persistent data). SIGNAL visual identity.
 
-Development follows end-to-end vertical slices. Local quality gates replace hosted CI for now. Business rules for scopes and contracts are intentionally not implemented until reviewed with the product owner.
+## Local first
+From PowerShell, run `./scripts/check.ps1` after creating the Python virtual environment and installing dependencies as described in docs/development.md. No hosted CI workflows are configured. Native Flutter runner generation and actual device validation are pending.
 
-Do not commit credentials, customer data, actual contracts, or private documents to this public repository.
+Start the API and Flutter client using docs/development.md. The first slice exposes a health endpoint and displays its result in an adaptive client. It is not authentication or database readiness.
+
+Do not commit credentials, real customer data or documents to this public repository.

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+# Flutter
+.dart_tool/
+.flutter-plugins*
+build/
+coverage/
+**/ephemeral/
+**/local.properties
+# Secrets and local data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.sqlite*
+*.dump
+*.log
+.local/
+# IDE
+.idea/
+.vscode/
+.DS_Store

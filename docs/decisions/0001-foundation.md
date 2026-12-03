@@ -1,0 +1,2 @@
+# ADR 0001 — Foundation (accepted, provisional implementation)
+Flutter adaptive client, FastAPI modular monolith, PostgreSQL for relational data, S3-compatible private object storage (R2 intended). Shared SIGNAL tokens. Monorepo; local quality gates instead of hosted CI. No domain-specific assumptions until owner review. No microservices or offline write synchronization in bootstrap. Production hosting, authentication implementation, file retention and isolation policy remain decisions to validate before release.
