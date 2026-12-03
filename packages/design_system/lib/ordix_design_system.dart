@@ -24,12 +24,9 @@ abstract final class SignalTheme {
       onPrimary: dark ? const Color(0xFF202719) : Colors.white,
       surface: dark ? darkSurface : lightSurface,
       onSurface: dark ? darkText : lightText,
-      onSurfaceVariant: dark
-          ? const Color(0xFFAEB7AA)
-          : const Color(0xFF62695F),
-      outlineVariant: dark
-          ? const Color(0xFF3C463C)
-          : const Color(0xFFD8DCD3),
+      onSurfaceVariant:
+          dark ? const Color(0xFFAEB7AA) : const Color(0xFF62695F),
+      outlineVariant: dark ? const Color(0xFF3C463C) : const Color(0xFFD8DCD3),
       error: dark ? const Color(0xFFFF9696) : const Color(0xFFA63235),
     );
     return ThemeData(

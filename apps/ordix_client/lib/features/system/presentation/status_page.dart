@@ -38,7 +38,8 @@ class StatusPage extends ConsumerWidget {
                           style: theme.textTheme.titleLarge),
                       const Divider(),
                       health.when(
-                        data: (ok) => Text(ok ? 'API connected' : 'API unavailable'),
+                        data: (ok) =>
+                            Text(ok ? 'API connected' : 'API unavailable'),
                         loading: () => const LinearProgressIndicator(),
                         error: (error, stack) => const Text('API unavailable'),
                       ),
@@ -58,9 +59,13 @@ class StatusPage extends ConsumerWidget {
                               if (value != null) onThemeChanged(value);
                             },
                             items: const [
-                              DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-                              DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-                              DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
+                              DropdownMenuItem(
+                                  value: ThemeMode.system,
+                                  child: Text('System')),
+                              DropdownMenuItem(
+                                  value: ThemeMode.light, child: Text('Light')),
+                              DropdownMenuItem(
+                                  value: ThemeMode.dark, child: Text('Dark')),
                             ],
                           ),
                         ],
