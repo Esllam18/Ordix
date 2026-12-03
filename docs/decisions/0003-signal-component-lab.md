@@ -1,0 +1,2 @@
+# ADR 0003 — SIGNAL component lab
+Introduce semantic status tokens, reusable small record register, and input themes. Preview the components in Settings > Design Lab using synthetic local samples. This is not a documents or contracts feature; no records are persisted. Future large business registers must implement server-side pagination, sorting and authorization. Keep the Latin wordmark left-to-right regardless of UI language. Fonts remain provisional; do not fetch external fonts at runtime without review. Verify narrow/wide layouts, RTL and both themes locally.

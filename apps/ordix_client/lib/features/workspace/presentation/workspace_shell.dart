@@ -37,7 +37,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
       return Scaffold(
         appBar: AppBar(
           backgroundColor: theme.colorScheme.surface,
-          title: const Text('ordix.', style: TextStyle(fontWeight: FontWeight.w800)),
+          title: const Text('ordix.', textDirection: TextDirection.ltr, style: TextStyle(fontWeight: FontWeight.w800)),
           centerTitle: false,
           actions: [
             IconButton(

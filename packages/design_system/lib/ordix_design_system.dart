@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'src/signal_status.dart';
+
 export 'src/signal_panel.dart';
+export 'src/signal_status.dart';
+export 'src/signal_register.dart';
 
 abstract final class SignalTheme {
   static const lightBackground = Color(0xFFEFF0EB);
@@ -43,7 +47,28 @@ abstract final class SignalTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         ),
       ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: scheme.surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide(color: scheme.outline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide(color: scheme.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(4),
+          borderSide: BorderSide(color: primary, width: 2),
+        ),
+      ),
       extensions: [
+        SignalSemanticColors(
+          success: dark ? const Color(0xFFA9D09D) : const Color(0xFF376847),
+          warning: dark ? const Color(0xFFEDC47E) : const Color(0xFF85601F),
+          info: dark ? const Color(0xFF9FC3DF) : const Color(0xFF3E617A),
+        ),
         SignalNavigation(
           background: dark ? const Color(0xFF101512) : const Color(0xFF252B27),
           foreground: dark ? const Color(0xFFE0E5D9) : const Color(0xFFF1F3E9),

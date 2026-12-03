@@ -1,6 +1,22 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  designLab('Design Lab', 'مختبر التصميم'),
+  labHint('Synthetic samples for component review. No business records.', 'عينات تجريبية لمراجعة المكونات، وليست سجلات عمل فعلية.'),
+  searchSamples('Search samples', 'بحث في العينات'),
+  clearSearch('Clear search', 'مسح البحث'),
+  nameColumn('Name', 'الاسم'),
+  referenceColumn('Reference', 'المرجع'),
+  statusColumn('Status', 'الحالة'),
+  noSamples('No matching samples', 'لا توجد عينات مطابقة'),
+  sampleOne('Sample record A', 'سجل تجريبي أ'),
+  sampleTwo('Sample record B', 'سجل تجريبي ب'),
+  sampleThree('Sample record C', 'سجل تجريبي ج'),
+  approved('Approved', 'معتمد'),
+  inReview('In review', 'قيد المراجعة'),
+  draft('Draft', 'مسودة'),
+  errorSample('Error', 'خطأ'),
+  infoSample('Information', 'معلومة'),
   overview('Overview', 'نظرة عامة'),
   system('System', 'النظام'),
   settings('Settings', 'الإعدادات'),

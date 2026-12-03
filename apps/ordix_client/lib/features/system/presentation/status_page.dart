@@ -99,12 +99,9 @@ class _StatusPanel extends StatelessWidget {
   }
 
   Widget _line(BuildContext context, bool ok) {
-    final colors = Theme.of(context).colorScheme;
-    return Row(children: [
-      Icon(ok ? Icons.check_circle_outline : Icons.error_outline,
-        color: ok ? colors.primary : colors.error),
-      const SizedBox(width: 10),
-      Expanded(child: Text(ok ? ready : unavailable)),
-    ]);
+    return SignalStatus(
+      label: ok ? ready : unavailable,
+      tone: ok ? SignalTone.success : SignalTone.error,
+    );
   }
 }

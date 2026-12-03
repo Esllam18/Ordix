@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../../../core/localization/ordix_copy.dart';
+import '../../design_lab/presentation/design_lab_page.dart';
 import '../domain/workspace_preferences.dart';
 import 'preferences_controller.dart';
 
@@ -24,6 +25,16 @@ class SettingsPage extends ConsumerWidget {
             path: Copy.settingsPath.of(context),
             title: Copy.settings.of(context),
             subtitle: Copy.localHint.of(context),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DesignLabPage()),
+              ),
+              icon: const Icon(Icons.design_services_outlined),
+              label: Text(Copy.designLab.of(context)),
+            ),
           ),
           SignalPanel(
             child: Column(
