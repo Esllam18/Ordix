@@ -1,4 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.modules.system.router import router
 from app.modules.identity.router import router as identity_router
@@ -13,3 +16,14 @@ app.add_middleware(
 app.include_router(router, prefix="/api/v1")
 
 app.include_router(identity_router, prefix="/api/v1")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.rstrip("/") == "/api/v1/auth/login":
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Invalid login input"},
+            headers={"Cache-Control": "no-store"},
+        )
+    return await request_validation_exception_handler(request, exc)
