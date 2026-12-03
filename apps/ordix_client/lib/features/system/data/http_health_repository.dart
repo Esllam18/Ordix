@@ -8,9 +8,14 @@ class HttpHealthRepository implements HealthRepository {
   final Uri baseUri;
 
   @override
-  Future<bool> isHealthy() async {
+  Future<bool> isHealthy() => _check('/api/v1/health');
+
+  @override
+  Future<bool> isDatabaseReady() => _check('/api/v1/readiness');
+
+  Future<bool> _check(String path) async {
     final response = await client
-        .get(baseUri.resolve('/api/v1/health'))
+        .get(baseUri.resolve(path))
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200) return false;
     final body = jsonDecode(response.body);

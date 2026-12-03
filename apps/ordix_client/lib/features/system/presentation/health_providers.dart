@@ -13,3 +13,7 @@ final healthRepositoryProvider = Provider<HealthRepository>((ref) {
 final healthProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(healthRepositoryProvider).isHealthy(),
 );
+
+final databaseReadyProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(healthRepositoryProvider).isDatabaseReady(),
+);

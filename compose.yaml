@@ -1,0 +1,19 @@
+name: ordix
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ordix
+      POSTGRES_USER: ordix
+      POSTGRES_PASSWORD: ${ORDIX_DB_PASSWORD:?Run scripts/init-local.ps1 first}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - ordix_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ordix -d ordix"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  ordix_postgres_data:

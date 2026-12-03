@@ -4,80 +4,121 @@ import 'package:ordix_design_system/ordix_design_system.dart';
 import 'health_providers.dart';
 
 class StatusPage extends ConsumerWidget {
-  const StatusPage({
-    super.key,
-    required this.themeMode,
-    required this.onThemeChanged,
-  });
+  const StatusPage({super.key, this.detailed = false});
 
-  final ThemeMode themeMode;
-  final ValueChanged<ThemeMode> onThemeChanged;
+  final bool detailed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final health = ref.watch(healthProvider);
+    final api = ref.watch(healthProvider);
+    final database = ref.watch(databaseReadyProvider);
     final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < OrdixBreakpoints.compact;
-            return Center(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(compact ? 16 : 40),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 840),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('ORDIX.', style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 8),
-                      const Text('Order in every detail.'),
-                      const SizedBox(height: 32),
-                      Text('Workspace / Foundation',
-                          style: theme.textTheme.titleLarge),
-                      const Divider(),
-                      health.when(
-                        data: (ok) =>
-                            Text(ok ? 'API connected' : 'API unavailable'),
-                        loading: () => const LinearProgressIndicator(),
-                        error: (error, stack) => const Text('API unavailable'),
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FilledButton(
-                            onPressed: () => ref.invalidate(healthProvider),
-                            child: const Text('Retry connection'),
-                          ),
-                          DropdownButton<ThemeMode>(
-                            value: themeMode,
-                            onChanged: (value) {
-                              if (value != null) onThemeChanged(value);
-                            },
-                            items: const [
-                              DropdownMenuItem(
-                                  value: ThemeMode.system,
-                                  child: Text('System')),
-                              DropdownMenuItem(
-                                  value: ThemeMode.light, child: Text('Light')),
-                              DropdownMenuItem(
-                                  value: ThemeMode.dark, child: Text('Dark')),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+    final colors = theme.colorScheme;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < OrdixBreakpoints.compact;
+        final panels = [
+          _StatusPanel(label: 'APPLICATION / API', state: api,
+              ready: 'API connected', unavailable: 'API unavailable'),
+          _StatusPanel(label: 'PERSISTENCE / POSTGRESQL', state: database,
+              ready: 'Database ready', unavailable: 'Database not ready'),
+        ];
+
+        return ListView(
+          padding: EdgeInsets.all(compact ? 20 : 40),
+          children: [
+            Text(detailed ? 'WORKSPACE / SYSTEM' : 'WORKSPACE / OVERVIEW',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant, letterSpacing: 1.5)),
+            const SizedBox(height: 12),
+            Text(detailed ? 'System status.' : 'Work, in order.',
+                style: theme.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(detailed ? 'Live service checks.' : 'Your workspace foundation.',
+                style: TextStyle(color: colors.onSurfaceVariant)),
+            const Divider(height: 48),
+            if (compact)
+              ...panels
+            else
+              Row(children: [
+                Expanded(child: panels[0]),
+                const SizedBox(width: 16),
+                Expanded(child: panels[1]),
+              ]),
+            const SizedBox(height: 24),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: () {
+                  ref.invalidate(healthProvider);
+                  ref.invalidate(databaseReadyProvider);
+                },
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('Retry connection'),
               ),
-            );
-          },
-        ),
+            ),
+            if (detailed) ...[
+              const Divider(height: 48),
+              const Text('API liveness and database readiness are checked separately.'),
+              const SizedBox(height: 8),
+              const Text('Database readiness requires an initialized migration history.'),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _StatusPanel extends StatelessWidget {
+  const _StatusPanel({
+    required this.label,
+    required this.state,
+    required this.ready,
+    required this.unavailable,
+  });
+
+  final String label;
+  final AsyncValue<bool> state;
+  final String ready;
+  final String unavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant, letterSpacing: 1)),
+          const SizedBox(height: 16),
+          state.when(
+            data: (ok) => _line(context, ok),
+            loading: () => const LinearProgressIndicator(),
+            error: (error, stack) => _line(context, false),
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _line(BuildContext context, bool ok) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(children: [
+      Icon(ok ? Icons.check_circle_outline : Icons.error_outline,
+          color: ok ? colors.primary : colors.error),
+      const SizedBox(width: 10),
+      Expanded(child: Text(ok ? ready : unavailable)),
+    ]);
   }
 }
