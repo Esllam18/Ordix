@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
+
+import '../../../core/localization/ordix_copy.dart';
 import 'health_providers.dart';
 
 class StatusPage extends ConsumerWidget {
@@ -12,62 +14,53 @@ class StatusPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final api = ref.watch(healthProvider);
     final database = ref.watch(databaseReadyProvider);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < OrdixBreakpoints.compact;
-        final panels = [
-          _StatusPanel(label: 'APPLICATION / API', state: api,
-              ready: 'API connected', unavailable: 'API unavailable'),
-          _StatusPanel(label: 'PERSISTENCE / POSTGRESQL', state: database,
-              ready: 'Database ready', unavailable: 'Database not ready'),
-        ];
-
-        return ListView(
-          padding: EdgeInsets.all(compact ? 20 : 40),
-          children: [
-            Text(detailed ? 'WORKSPACE / SYSTEM' : 'WORKSPACE / OVERVIEW',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant, letterSpacing: 1.5)),
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < OrdixBreakpoints.compact;
+      final panels = [
+        _StatusPanel(label: Copy.api.of(context), state: api,
+          ready: Copy.apiConnected.of(context), unavailable: Copy.apiUnavailable.of(context)),
+        _StatusPanel(label: Copy.database.of(context), state: database,
+          ready: Copy.databaseReady.of(context), unavailable: Copy.databaseUnavailable.of(context)),
+      ];
+      return ListView(
+        padding: EdgeInsets.all(compact ? 20 : 40),
+        children: [
+          SignalPageHeading(
+            path: (detailed ? Copy.systemPath : Copy.overviewPath).of(context),
+            title: (detailed ? Copy.systemTitle : Copy.overviewTitle).of(context),
+            subtitle: (detailed ? Copy.systemSubtitle : Copy.overviewSubtitle).of(context),
+          ),
+          if (compact) ...[
+            panels[0],
             const SizedBox(height: 12),
-            Text(detailed ? 'System status.' : 'Work, in order.',
-                style: theme.textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Text(detailed ? 'Live service checks.' : 'Your workspace foundation.',
-                style: TextStyle(color: colors.onSurfaceVariant)),
-            const Divider(height: 48),
-            if (compact)
-              ...panels
-            else
-              Row(children: [
-                Expanded(child: panels[0]),
-                const SizedBox(width: 16),
-                Expanded(child: panels[1]),
-              ]),
-            const SizedBox(height: 24),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: () {
-                  ref.invalidate(healthProvider);
-                  ref.invalidate(databaseReadyProvider);
-                },
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Retry connection'),
-              ),
+            panels[1],
+          ] else
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: panels[0]),
+              const SizedBox(width: 16),
+              Expanded(child: panels[1]),
+            ]),
+          const SizedBox(height: 24),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilledButton.icon(
+              onPressed: () {
+                ref.invalidate(healthProvider);
+                ref.invalidate(databaseReadyProvider);
+              },
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(Copy.retry.of(context)),
             ),
-            if (detailed) ...[
-              const Divider(height: 48),
-              const Text('API liveness and database readiness are checked separately.'),
-              const SizedBox(height: 8),
-              const Text('Database readiness requires an initialized migration history.'),
-            ],
+          ),
+          if (detailed) ...[
+            const Divider(height: 48),
+            Text(Copy.independentChecks.of(context)),
+            const SizedBox(height: 8),
+            Text(Copy.migrationCheck.of(context)),
           ],
-        );
-      },
-    );
+        ],
+      );
+    });
   }
 }
 
@@ -88,14 +81,7 @@ class _StatusPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      padding: const EdgeInsets.all(20),
+    return SignalPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -116,7 +102,7 @@ class _StatusPanel extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Row(children: [
       Icon(ok ? Icons.check_circle_outline : Icons.error_outline,
-          color: ok ? colors.primary : colors.error),
+        color: ok ? colors.primary : colors.error),
       const SizedBox(width: 10),
       Expanded(child: Text(ok ? ready : unavailable)),
     ]);

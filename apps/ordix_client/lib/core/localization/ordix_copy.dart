@@ -1,0 +1,48 @@
+import 'package:flutter/widgets.dart';
+
+enum Copy {
+  overview('Overview', 'نظرة عامة'),
+  system('System', 'النظام'),
+  settings('Settings', 'الإعدادات'),
+  workspace('WORKSPACE / 01', 'مساحة العمل / ٠١'),
+  overviewPath('WORKSPACE / OVERVIEW', 'مساحة العمل / نظرة عامة'),
+  systemPath('WORKSPACE / SYSTEM', 'مساحة العمل / النظام'),
+  settingsPath('WORKSPACE / SETTINGS', 'مساحة العمل / الإعدادات'),
+  overviewTitle('Work, in order.', 'عملك، بكل نظام.'),
+  systemTitle('System status.', 'حالة النظام'),
+  overviewSubtitle('Your workspace foundation.', 'أساس مساحة عملك.'),
+  systemSubtitle('Live service checks.', 'فحص مباشر للخدمات.'),
+  api('APPLICATION / API', 'التطبيق / واجهة البرمجة'),
+  database('PERSISTENCE / POSTGRESQL', 'التخزين / PostgreSQL'),
+  apiConnected('API connected', 'واجهة البرمجة متصلة'),
+  apiUnavailable('API unavailable', 'واجهة البرمجة غير متاحة'),
+  databaseReady('Database ready', 'قاعدة البيانات جاهزة'),
+  databaseUnavailable('Database not ready', 'قاعدة البيانات غير جاهزة'),
+  retry('Retry connection', 'إعادة فحص الاتصال'),
+  independentChecks(
+    'API liveness and database readiness are checked separately.',
+    'يتم فحص اتصال واجهة البرمجة وجاهزية قاعدة البيانات بشكل مستقل.',
+  ),
+  migrationCheck(
+    'Database readiness requires the current migration revision.',
+    'جاهزية قاعدة البيانات تتطلب أحدث إصدار من ترحيلات النظام.',
+  ),
+  appearance('Appearance', 'المظهر'),
+  appearanceHint('Choose your workspace appearance.', 'اختر مظهر مساحة العمل.'),
+  language('Language', 'اللغة'),
+  languageHint('Choose your workspace language.', 'اختر لغة مساحة العمل.'),
+  localHint('Preferences are saved on this device.', 'يتم حفظ التفضيلات على هذا الجهاز.'),
+  systemTheme('System', 'حسب الجهاز'),
+  light('Light', 'فاتح'),
+  dark('Dark', 'داكن'),
+  saving('Saving preferences…', 'جارٍ حفظ التفضيلات…'),
+  saveFailed('Could not save preferences. Try again.', 'تعذّر حفظ التفضيلات. حاول مرة أخرى.');
+
+  const Copy(this.en, this.ar);
+
+  final String en;
+  final String ar;
+
+  String of(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+}

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+export 'src/signal_panel.dart';
+
 abstract final class SignalTheme {
   static const lightBackground = Color(0xFFEFF0EB);
   static const lightSurface = Color(0xFFFAFBF7);
