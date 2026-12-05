@@ -14,3 +14,7 @@ abstract interface class IdentityRepository {
   Future<Session> login(String email, String password);
   Future<void> logout(Session session);
 }
+
+class GoogleAccountConflict implements Exception {
+  const GoogleAccountConflict();
+}

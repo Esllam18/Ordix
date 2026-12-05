@@ -1,6 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  googleSignIn('Continue with Google', 'المتابعة باستخدام Google'),
+  googleFailed('Google sign-in could not be completed. Try again.', 'تعذر تسجيل الدخول بجوجل. حاول مرة أخرى.'),
+  googleUnconfigured('Google sign-in is not configured yet.', 'لم يتم إعداد تسجيل الدخول بجوجل بعد.'),
+  googleConflict('This email already belongs to an account. Sign in using your existing method.', 'هذا البريد مرتبط بحساب موجود. سجل الدخول بالطريقة الحالية.'),
+
   signIn('Sign in', 'تسجيل الدخول'),
   signOut('Sign out', 'تسجيل الخروج'),
   loginHint('Access your workspace.', 'الدخول إلى مساحة عملك.'),

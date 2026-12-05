@@ -3,9 +3,10 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/config/api_config.dart';
 import '../data/http_identity_repository.dart';
+import '../data/google_browser.dart';
 import '../domain/session.dart';
 
-enum SessionError { invalid, unavailable }
+enum SessionError { invalid, unavailable, googleFailed, googleUnconfigured, googleConflict }
 
 class SessionState {
   const SessionState({this.session, this.busy = false, this.error});
@@ -43,6 +44,24 @@ class SessionController extends StateNotifier<SessionState> {
       if (mounted) state = const SessionState(error: SessionError.invalid);
     } catch (_) {
       if (mounted) state = const SessionState(error: SessionError.unavailable);
+    }
+  }
+
+  Future<void> finishGoogle(String result) async {
+    if (state.busy || state.session != null) return;
+    if (result != 'done') {
+      state = SessionState(error: result == 'unconfigured'
+          ? SessionError.googleUnconfigured : SessionError.googleFailed);
+      return;
+    }
+    state = const SessionState(busy: true);
+    try {
+      final session = await completeGoogleLogin();
+      if (mounted) state = SessionState(session: session);
+    } on GoogleAccountConflict {
+      if (mounted) state = const SessionState(error: SessionError.googleConflict);
+    } catch (_) {
+      if (mounted) state = const SessionState(error: SessionError.googleFailed);
     }
   }
 

@@ -45,8 +45,14 @@ class IdentityService:
         except InvalidAccount:
             normalized = ""
         user = self.repository.find_email(normalized)
-        valid = verify_password(password, user.password_hash if user else _DUMMY_HASH)
-        if user is None or not user.active or not valid:
+        has_password = user is not None and user.password_hash.startswith("scrypt-v1$")
+        valid = verify_password(password, user.password_hash if has_password else _DUMMY_HASH)
+        if user is None or not user.active or not has_password or not valid:
+            raise InvalidCredentials()
+        return self.issue_session(user)
+
+    def issue_session(self, user: User) -> tuple[str, User]:
+        if not user.active:
             raise InvalidCredentials()
         token = secrets.token_urlsafe(32)
         self.repository.create_session(

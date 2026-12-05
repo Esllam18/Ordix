@@ -27,3 +27,6 @@ Manual browser: verify both statuses, resize, switch theme in Settings, test una
 
 ## Local identity smoke test
 Stop the API and client before pulling. Run init-local.ps1 again to apply 0002_identity, then run scripts/create-user.ps1 to create a synthetic local account (email and name prompts, hidden password confirmation). Restart the API and web. Login, reject wrong credentials, logout, and verify refresh requires login. Do not share credentials. See ADR 0004 for production blockers.
+
+## Google web identity
+See [google-login.md](google-login.md) for OAuth credentials, localhost setup and manual checks. Native Google sign-in is not included yet.

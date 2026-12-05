@@ -6,6 +6,7 @@ import '../../../core/localization/ordix_copy.dart';
 import '../../settings/domain/workspace_preferences.dart';
 import '../../settings/presentation/preferences_controller.dart';
 import 'session_controller.dart';
+import '../data/google_browser.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -19,6 +20,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final password = TextEditingController();
   final form = GlobalKey<FormState>();
   bool obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !googleBrowserSupported) return;
+      final result = takeGoogleResult();
+      if (result != null) ref.read(sessionProvider.notifier).finishGoogle(result);
+    });
+  }
 
   @override
   void dispose() {
@@ -109,10 +120,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       onPressed: state.busy ? null : submit,
                       child: Text((state.busy ? Copy.signingIn : Copy.signIn).of(context)),
                     ),
+                    if (googleBrowserSupported) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: state.busy ? null : beginGoogleLogin,
+                        child: Text(Copy.googleSignIn.of(context)),
+                      ),
+                    ],
                     if (state.error != null) ...[
                       const SizedBox(height: 16),
                       SignalStatus(
-                        label: (state.error == SessionError.invalid ? Copy.invalidLogin : Copy.sessionUnavailable).of(context),
+                        label: (switch (state.error!) {
+                          SessionError.invalid => Copy.invalidLogin,
+                          SessionError.unavailable => Copy.sessionUnavailable,
+                          SessionError.googleFailed => Copy.googleFailed,
+                          SessionError.googleUnconfigured => Copy.googleUnconfigured,
+                          SessionError.googleConflict => Copy.googleConflict,
+                        }).of(context),
                         tone: SignalTone.error,
                       ),
                     ],

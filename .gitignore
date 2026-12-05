@@ -28,3 +28,7 @@ coverage/
 .idea/
 .vscode/
 .DS_Store
+
+# OAuth credentials
+client_secret*.json
+*oauth-client*.json
