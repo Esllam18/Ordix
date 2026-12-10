@@ -28,6 +28,7 @@ def test_membership_and_audit_transaction():
             c.execute(text("CREATE TABLE identity_users (id TEXT PRIMARY KEY, email TEXT UNIQUE, display_name TEXT, active BOOLEAN)"))
             c.execute(text("CREATE TABLE organizations (id TEXT PRIMARY KEY, active BOOLEAN)"))
             c.execute(text("CREATE TABLE organization_memberships (organization_id TEXT, user_id TEXT, role TEXT, active BOOLEAN, PRIMARY KEY(organization_id,user_id))"))
+            c.execute(text("CREATE TABLE document_folders (id TEXT PRIMARY KEY, organization_id TEXT, name TEXT)"))
             c.execute(text("CREATE TABLE documents (id TEXT PRIMARY KEY, organization_id TEXT, filename TEXT)"))
             c.execute(text("CREATE TABLE organization_audit (id TEXT PRIMARY KEY, organization_id TEXT, actor_id TEXT, target_id TEXT, action TEXT, created_at TIMESTAMPTZ)"))
             c.execute(text("INSERT INTO identity_users VALUES ('a','a@example.test','A',true),('b','b@example.test','B',true),('c','c@example.test','C',true)"))

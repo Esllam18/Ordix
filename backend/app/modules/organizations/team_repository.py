@@ -98,10 +98,11 @@ class SqlTeamRepository:
             self._authorize(c, actor, org, "audit.read")
             rows = c.execute(text(
                 "SELECT a.id,a.actor_id,a.target_id,a.action,a.created_at, "
-                "actor.display_name AS actor_name,CASE WHEN a.action IN ('document.uploaded', 'document.archived', 'document.restored') THEN d.filename ELSE target.display_name END AS target_name "
+                "actor.display_name AS actor_name,CASE WHEN a.action LIKE 'document.%' THEN d.filename WHEN a.action = 'folder.created' THEN f.name ELSE target.display_name END AS target_name "
                 "FROM organization_audit a LEFT JOIN identity_users actor ON actor.id=a.actor_id "
                 "LEFT JOIN identity_users target ON target.id=a.target_id "
                 "LEFT JOIN documents d ON d.id=a.target_id AND d.organization_id=a.organization_id "
+                "LEFT JOIN document_folders f ON f.id=a.target_id AND f.organization_id=a.organization_id "
                 "WHERE a.organization_id=:org ORDER BY a.created_at DESC,a.id DESC LIMIT :limit OFFSET :offset"
             ), {"org": org, "offset": offset, "limit": limit}).mappings()
             return [AuditEvent(id=r["id"], actor_id=r["actor_id"], target_id=r["target_id"],

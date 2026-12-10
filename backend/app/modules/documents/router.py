@@ -29,6 +29,8 @@ class DocumentResponse(BaseModel):
     uploaded_by: str
     created_at: datetime
     archived_at: datetime | None = None
+    folder_id: str | None = None
+    current_version: int = 1
 
 
 class ArchiveRequest(BaseModel):
@@ -57,28 +59,24 @@ def list_documents(organization_id: UUID, response: Response,
                    q: str = Query('', max_length=180),
                    media: Literal['', 'application/pdf', 'image/png', 'image/jpeg'] = '',
                    archived: bool = False,
+                   folder_id: UUID | None = None,
+                   root_only: bool = False,
                    sort: Literal['newest', 'oldest', 'name', 'largest'] = 'newest',
                    user: User = Depends(current_user), svc: DocumentService = Depends(service)):
     response.headers.update(HEADERS)
-    return execute(lambda: svc.list(user.id, str(organization_id), offset, limit, query=q, media=media, archived=archived, sort=sort))
+    return execute(lambda: svc.list(user.id, str(organization_id), offset, limit, query=q, media=media, archived=archived, sort=sort, folder=str(folder_id) if folder_id else '' if root_only else None))
 
 
 @router.post("", response_model=DocumentResponse, status_code=201)
 async def upload(organization_id: UUID, request: Request, response: Response,
                  filename: str = Query(min_length=1, max_length=180),
+                 folder_id: UUID | None = None,
                  user: User = Depends(current_user), svc: DocumentService = Depends(service)):
     org = str(organization_id)
     await run_in_threadpool(execute, lambda: svc.authorize_upload(user.id, org))
-    # Raw bounded request; reject oversized streaming bodies even without Content-Length.
-    if request.headers.get("content-type", "").split(";")[0].lower() != "application/octet-stream":
-        raise HTTPException(415, "Expected binary body", headers=HEADERS)
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "File exceeds 10 MiB", headers=HEADERS)
-        body.extend(chunk)
+    body = await read_upload_body(request)
     response.headers.update(HEADERS)
-    return await run_in_threadpool(execute, lambda: svc.upload(user.id, org, filename, bytes(body)))
+    return await run_in_threadpool(execute, lambda: svc.upload(user.id, org, filename, body, str(folder_id) if folder_id else None))
 
 
 @router.get("/{document_id}/content")
@@ -103,3 +101,15 @@ def preview(organization_id: UUID, document_id: UUID,
         doc, data = svc.download(user.id, str(organization_id), str(document_id))
         return image_preview(data, doc.media_type)
     return Response(execute(generate), media_type="image/jpeg", headers=HEADERS)
+
+
+async def read_upload_body(request: Request) -> bytes:
+    # Raw bounded request; reject oversized streaming bodies even without Content-Length.
+    if request.headers.get("content-type", "").split(";")[0].lower() != "application/octet-stream":
+        raise HTTPException(415, "Expected binary body", headers=HEADERS)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "File exceeds 10 MiB", headers=HEADERS)
+        body.extend(chunk)
+    return bytes(body)

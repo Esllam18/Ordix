@@ -9,6 +9,7 @@ from app.modules.identity.google_router import router as google_router
 from app.modules.organizations.router import router as organizations_router
 from app.modules.organizations.team_router import router as team_router
 from app.modules.documents.router import router as documents_router
+from app.modules.documents.library_router import router as library_router
 
 app = FastAPI(title="Ordix API", version="0.1.0")
 app.add_middleware(
@@ -25,6 +26,7 @@ app.include_router(google_router, prefix="/api/v1")
 app.include_router(organizations_router, prefix="/api/v1")
 app.include_router(team_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
+app.include_router(library_router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)
