@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  businessScopes('Scopes', 'النطاقات'),
+  businessContracts('Contracts', 'العقود'),
   quickNavigation('Quick navigation', 'التنقل السريع'),
   findSection('Find a section', 'ابحث عن قسم'),
   noSections('No matching sections', 'لا توجد أقسام مطابقة'),

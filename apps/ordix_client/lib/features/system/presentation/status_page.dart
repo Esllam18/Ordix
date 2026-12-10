@@ -49,6 +49,11 @@ class StatusPage extends ConsumerWidget {
             const SizedBox(height: 16),
             if (workspace?.role == 'owner') ...[
               Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(onPressed: () => onNavigate!(6), icon: const Icon(Icons.account_tree_outlined), label: Text(Copy.businessScopes.of(context))),
+                OutlinedButton.icon(onPressed: () => onNavigate!(7), icon: const Icon(Icons.assignment_outlined), label: Text(Copy.businessContracts.of(context))),
+              ]),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.icon(onPressed: () => onNavigate!(5), icon: const Icon(Icons.folder_outlined),
                   label: Text(Copy.dashboardOpenDocuments.of(context))),
                 OutlinedButton.icon(onPressed: () => onNavigate!(4), icon: const Icon(Icons.groups_outlined),
