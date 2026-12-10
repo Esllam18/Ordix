@@ -22,6 +22,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     Icons.space_dashboard_outlined,
     Icons.dns_outlined,
     Icons.tune_outlined,
+    Icons.business_outlined,
   ];
 
   @override
@@ -30,7 +31,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final session = ref.watch(sessionProvider);
     final nav = theme.extension<SignalNavigation>()!;
     final activeWorkspace = ref.watch(selectedWorkspaceProvider);
-    final labels = [Copy.overview, Copy.system, Copy.settings]
+    final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav]
         .map((label) => label.of(context)).toList();
     final page = switch (section) {
       0 => const StatusPage(),
@@ -76,7 +77,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         ),
         bottomNavigationBar: compact
             ? NavigationBar(
-                selectedIndex: section < labels.length ? section : 0,
+                selectedIndex: section,
                 onDestinationSelected: (value) => setState(() => section = value),
                 destinations: [
                   for (var i = 0; i < labels.length; i++)

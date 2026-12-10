@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  workspacesNav('Workspaces', 'الشركات'),
   myWorkspaces('My workspaces', 'مساحات عملي'),
   workspacePath('ACCOUNT / WORKSPACES', 'الحساب / مساحات العمل'),
   workspaceHint('Choose a workspace you have access to.', 'اختر مساحة العمل المسموح لك بالوصول إليها.'),

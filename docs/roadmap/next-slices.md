@@ -18,3 +18,6 @@ Improve responsive navigation, real empty states, shared forms, data registers w
 Stop before scope/contracts schema and business logic. Review the actual scope and contract process, examples, relationships, states and calculations with owner, then implement the first approved vertical slice. No invented BOQ or financial rules.
 
 No unverified stage should be labeled complete.
+
+## Implementation checkpoint — organization boundary
+Migration 0004, membership-filtered list/detail APIs, local operator provisioning, authenticated profile view and responsive workspace selection are implemented on the working branch. New tests cover unauthorized/other-organization access, inactive membership, and narrow/wide UI plus no-membership state. All new tests await the owner's local run; Google credentials, native builds, Google branding and font QA remain outstanding. Next: authenticated membership administration, invitations or controlled provisioning, permission policy and audit events, hardened session lifecycle. No contract rules yet.

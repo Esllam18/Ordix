@@ -29,7 +29,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
     } on InvalidCredentials {
       if (mounted) ref.read(sessionProvider.notifier).expire(session);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !identical(ref.read(sessionProvider).session, session)) return;
       ref.read(selectedWorkspaceProvider.notifier).state = null;
       setState(() => failed = true);
       ref.invalidate(workspaceSnapshotProvider(session));
@@ -62,7 +62,7 @@ class _WorkspacesPageState extends ConsumerState<WorkspacesPage> {
             title: Copy.myWorkspaces.of(context),
             subtitle: Copy.workspaceHint.of(context),
           ),
-          if (failed) ...[
+          if (failed && !snapshot.hasError) ...[
             SignalStatus(label: Copy.workspaceLoadFailed.of(context), tone: SignalTone.error),
             const SizedBox(height: 16),
           ],

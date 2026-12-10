@@ -57,4 +57,24 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('account without membership shows an honest empty state', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        preferencesRepositoryProvider.overrideWithValue(FakePreferences()),
+        healthRepositoryProvider.overrideWithValue(FakeHealthRepository()),
+        initialSessionProvider.overrideWithValue(const Session(token: 'empty', displayName: 'Test', email: 'test@example.test')),
+        workspaceRepositoryProvider.overrideWithValue(FakeWorkspaces(empty: true)),
+      ],
+      child: const OrdixApp(),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-workspaces')));
+    await tester.pumpAndSettle();
+    expect(find.text('No workspaces yet'), findsOneWidget);
+    expect(find.text('Select workspace'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
