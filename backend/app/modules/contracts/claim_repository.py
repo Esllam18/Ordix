@@ -71,3 +71,10 @@ class ClaimRepository(WorkOrderRepository):
                 "ORDER BY x.claim_date DESC,x.id DESC LIMIT :limit OFFSET :offset"
             ),{"org":org,"oid":oid,"cid":cid,"q":query,"offset":offset,"limit":limit}).mappings()
             return [self._claim_row(r) for r in rows]
+
+
+    def workflow_catalog(self,actor,org):
+        from .claim_workflow import workflow_template
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.read")
+            return workflow_template()

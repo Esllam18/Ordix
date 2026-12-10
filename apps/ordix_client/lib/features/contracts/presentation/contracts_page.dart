@@ -1427,7 +1427,7 @@ class _ClaimsRegisterState extends State<_ClaimsRegister>{
     final theme=Theme.of(c);
     return ListView(padding:const EdgeInsets.all(24),children:[
       Row(children:[Expanded(child:SignalPageHeading(path:tr(c,'WORKSPACE / CLAIMS','مساحة العمل / المستخلصات'),title:tr(c,'Claims','المستخلصات'),subtitle:widget.order?['number']?.toString()??tr(c,'Internal / sub-invoices','الفواتير الداخلية والفرعية'))),if(widget.onClose!=null)IconButton(onPressed:widget.onClose,icon:const Icon(Icons.close))]),
-      Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'New claim','مستخلص جديد'))),OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث')))]),
+      Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'New claim','مستخلص جديد'))),OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث'))),OutlinedButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ClaimWorkflowReference(api:widget.api,token:widget.token,org:widget.org)),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Approval workflow','دورة الاعتماد')))]),
       const SizedBox(height:16),
       TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Claim, PO or contract number','رقم المستخلص أو التكليف أو العقد'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.arrow_forward)))),
       if(busy)const LinearProgressIndicator(),
@@ -1587,4 +1587,45 @@ class _ClaimDetail extends StatelessWidget{
     if(row['review_reason']!=null)Text(row['review_reason'].toString()),
     Text(tr(c,'Item and allowance analysis pending','تحليل البنود والعلاوات لم يُنفذ بعد')),
   ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
+}
+
+
+class _ClaimWorkflowReference extends StatefulWidget {
+  const _ClaimWorkflowReference({required this.api,required this.token,required this.org});
+  final ContractsApi api;
+  final String token,org;
+  @override
+  State<_ClaimWorkflowReference> createState()=>_ClaimWorkflowReferenceState();
+}
+class _ClaimWorkflowReferenceState extends State<_ClaimWorkflowReference> {
+  Map<String,dynamic>? template;
+  bool busy=true,failed=false;
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;});
+    try{
+      final data=await widget.api.request(widget.token,widget.org,'claim-workflow') as Map<String,dynamic>;
+      if(mounted)setState(()=>template=data);
+    }catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c)=>AlertDialog(
+    title:Text(tr(c,'Approval workflow reference','دورة الاعتماد — المسار المرجعي')),
+    content:SizedBox(width:540,height:520,child:ListView(children:[
+      Text(tr(c,'Recovered default from Optimum Claims. Reference only; no approval actions enabled yet.','المسار الافتراضي من النظام القديم. للعرض المرجعي فقط؛ إجراءات الاعتماد لم تُفعّل بعد.')),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
+      if(template!=null)for(final phase in template!['phases'] as List)...[
+        const SizedBox(height:12),
+        Text(phase.toString(),style:Theme.of(c).textTheme.titleMedium),
+        for(final stage in (template!['stages'] as List).where((x)=>x['phase_ar']==phase))
+          ListTile(contentPadding:EdgeInsets.zero,leading:CircleAvatar(child:Text(stage['position'].toString())),
+            title:Text(tr(c,stage['name_en'].toString(),stage['name_ar'].toString())),
+            subtitle:Text([stage['owner_ar'],(stage['required_documents_ar'] as List).join('، ')].join(' · ')),
+            trailing:Text(tr(c,"${stage['sla_days']} days","${stage['sla_days']} أيام"))),
+      ],
+    ])),
+    actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
 }

@@ -177,3 +177,8 @@ def preview_claim(organization_id: UUID,body: ClaimInput,response: Response,user
 @router.post("/claims",status_code=201)
 def create_claim(organization_id: UUID,body: ClaimInput,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
     return run(response,lambda:repo.create_claim(user.id,str(organization_id),body))
+
+
+@router.get("/claim-workflow")
+def claim_workflow(organization_id: UUID,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.workflow_catalog(user.id,str(organization_id)))
