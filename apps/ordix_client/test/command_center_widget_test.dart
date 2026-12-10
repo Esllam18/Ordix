@@ -45,18 +45,39 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('Command center'), findsOneWidget);
+      // ContractPortfolio is one eagerly built Column inside the page ListView.
+      // Reveal its actual descendant instead of choosing among the shell's
+      // multiple Scrollables (desktop also has a scrolling sidebar).
+      Future<void> reveal(Finder target) async {
+        expect(target, findsOneWidget);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+      }
+
+      final actions = find.byKey(const ValueKey('dashboard-actions'));
       final workflow = find.byKey(const ValueKey('dashboard-workflow'));
-      await tester.scrollUntilVisible(workflow, 150);
+      final finance = find.byKey(const ValueKey('dashboard-financial'));
+      expect(tester.widget<ChoiceChip>(actions).selected, isTrue);
+      expect(find.text('No matching alerts in the available checks.'), findsOneWidget);
+      await reveal(workflow);
       await tester.tap(workflow);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('1 noncancelled claims'), 100);
-      expect(find.text('1 noncancelled claims'), findsOneWidget);
-      final finance = find.byKey(const ValueKey('dashboard-financial'));
-      await tester.scrollUntilVisible(finance, -100);
+      expect(tester.widget<ChoiceChip>(workflow).selected, isTrue);
+      expect(find.text('No matching alerts in the available checks.'), findsNothing);
+      final claimCount = find.text('1 noncancelled claims');
+      await reveal(claimCount);
+      await reveal(finance);
       await tester.tap(finance);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('No comparable contract allocation values.'), 100);
-      expect(find.text('No comparable contract allocation values.'), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(finance).selected, isTrue);
+      expect(claimCount, findsNothing);
+      await reveal(find.text('No comparable contract allocation values.'));
+      await reveal(actions);
+      await tester.tap(actions);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(actions).selected, isTrue);
+      await reveal(find.text('No matching alerts in the available checks.'));
       expect(tester.takeException(), isNull);
     });
   }
