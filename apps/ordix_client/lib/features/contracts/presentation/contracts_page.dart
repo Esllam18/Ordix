@@ -53,7 +53,7 @@ class _Register extends ConsumerStatefulWidget {
 
 class _RegisterState extends ConsumerState<_Register> {
   final search = TextEditingController();
-  List<Map<String,dynamic>> scopes = [], references = [], contracts = [];
+  List<Map<String,dynamic>> scopes = [], references = [], contracts = [], areaLinks = [];
   bool busy = true;
   int offset = 0;
   String? scopeFilter;
@@ -80,7 +80,7 @@ class _RegisterState extends ConsumerState<_Register> {
       return;
     }
     setState(() {
-      if (e is ContractFailure && e.status == 404) { scopes = []; references = []; contracts = []; scopeFilter = null; }
+      if (e is ContractFailure && e.status == 404) { scopes = []; references = []; contracts = []; areaLinks = []; scopeFilter = null; }
       error = e is ContractFailure && e.status == 409
         ? tr(context, 'Record already exists or conflicts.', 'السجل موجود بالفعل أو يتعارض مع سجل سابق.')
         : e is ContractFailure && e.status == 422
@@ -104,7 +104,8 @@ class _RegisterState extends ConsumerState<_Register> {
       if (!current) return;
       final rows = widget.showScopes ? <Map<String,dynamic>>[] : await api.list(token, org, 'contracts',
         query: {'q': appliedQuery, 'offset': '$offset', 'limit': '50', if (scopeFilter != null) 'scope_id': scopeFilter!});
-      if (current) setState(() { scopes = all; references = reference; contracts = rows; });
+      final links = widget.showScopes ? await api.list(token,org,'scope-area-links') : <Map<String,dynamic>>[];
+      if (current) setState(() { scopes = all; references = reference; contracts = rows; areaLinks = links; });
     } catch (e) { failure(e); }
     finally { if (current) setState(() => busy = false); }
   }
@@ -132,6 +133,17 @@ class _RegisterState extends ConsumerState<_Register> {
   Future<void> addScope() async {
     final result = await showDialog<Map<String,Object?>>(context: context, builder: (context) => const _ScopeForm());
     if (result != null && current) await mutate('scopes', body: result);
+  }
+
+  Future<void> linkArea(Map<String,dynamic> parent) async {
+    final candidates=scopes.where((r)=>r['active']==true&&r['id']!=parent['id']&&!areaLinks.any((l)=>l['scope_id']==parent['id']&&l['area_id']==r['id'])).toList();
+    final picked=await showDialog<String>(context:context,builder:(_)=>_ScopeSearch(scopes:candidates));
+    if(picked!=null&&current)await mutate('scope-area-links',body:{'scope_id':parent['id'],'area_id':picked});
+  }
+
+  Future<void> unlinkArea(Map<String,dynamic> parent,Map<String,dynamic> area) async {
+    final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text(tr(c,'Remove area link?','إزالة ارتباط المنطقة؟')),content:Text(tr(c,'This does not delete the area or change contract coverage.','لن تُحذف المنطقة أو تتغير تغطية العقود المسجلة.')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:()=>Navigator.pop(c,true),child:Text(tr(c,'Remove','إزالة')))]));
+    if(confirmed==true&&current)await mutate('scope-area-links/remove',body:{'scope_id':parent['id'],'area_id':area['id']});
   }
 
   Future<void> openContract(Map<String,dynamic> row) async {
@@ -183,9 +195,14 @@ class _RegisterState extends ConsumerState<_Register> {
         const SizedBox(height: 8),
         SignalPanel(child: Column(children: [
           if (!scopes.any(matches)) Text(tr(context, 'No matching company scopes.', 'لا توجد نطاقات شركة مطابقة.')),
-          for (final r in scopes.where(matches)) ListTile(contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.check_circle_outline, color: theme.colorScheme.primary), title: Text(label(r)),
-            subtitle: Text((r['reference_code'] ?? tr(context, 'Custom scope', 'نطاق مخصص')).toString())),
+          for (final r in scopes.where(matches)) ExpansionTile(
+            tilePadding:EdgeInsets.zero,leading:Icon(Icons.account_tree_outlined,color:theme.colorScheme.primary),title:Text(label(r)),
+            subtitle:Text(tr(context,'${areaLinks.where((l)=>l['scope_id']==r['id']).length} linked areas','${areaLinks.where((l)=>l['scope_id']==r['id']).length} مناطق مرتبطة')),
+            children:[
+              for(final a in scopes.where((a)=>areaLinks.any((l)=>l['scope_id']==r['id']&&l['area_id']==a['id'])))
+                ListTile(dense:true,title:Text(label(a)),leading:const Icon(Icons.subdirectory_arrow_right),trailing:IconButton(tooltip:tr(context,'Remove link','إزالة الربط'),onPressed:busy?null:()=>unlinkArea(r,a),icon:const Icon(Icons.link_off))),
+              if(r['active']==true) Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>linkArea(r),icon:const Icon(Icons.add_link),label:Text(tr(context,'Link existing area','ربط منطقة موجودة')))),
+            ]),
         ])),
         const SizedBox(height: 20),
         Text(tr(context, 'Telecom Egypt reference catalog', 'دليل المصرية للاتصالات المرجعي'), style: theme.textTheme.titleMedium),
@@ -687,5 +704,132 @@ class _CoveragePickerState extends State<_CoveragePicker> {
           value:selection.contains(r['id']),onChanged:(v)=>setState((){if(v==true&&selection.length<100)selection.add(r['id'] as String);else if(v==false)selection.remove(r['id']);}))])),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:()=>Navigator.pop(c,selection),child:Text(tr(c,'Confirm (${selection.length})','تأكيد (${selection.length})')))]);
+  }
+}
+
+
+/// Real portfolio data, isolated by the active session and company.
+class ContractPortfolio extends ConsumerWidget {
+  const ContractPortfolio({super.key,required this.onNavigate});
+  final ValueChanged<int> onNavigate;
+  @override
+  Widget build(BuildContext context,WidgetRef ref){
+    final session=ref.watch(sessionProvider).session;
+    final workspace=ref.watch(selectedWorkspaceProvider);
+    if(session==null||workspace==null||workspace.role!='owner')return const SizedBox.shrink();
+    return _PortfolioBody(key:ValueKey((session,workspace.id)),session:session,workspace:workspace,onNavigate:onNavigate);
+  }
+}
+
+class _PortfolioBody extends ConsumerStatefulWidget {
+  const _PortfolioBody({super.key,required this.session,required this.workspace,required this.onNavigate});
+  final Session session;
+  final Workspace workspace;
+  final ValueChanged<int> onNavigate;
+  @override
+  ConsumerState<_PortfolioBody> createState()=>_PortfolioBodyState();
+}
+
+class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
+  Map<String,dynamic>? data;
+  bool busy=true,failed=false;
+  ContractsApi get api=>ref.read(contractsApiProvider);
+  String get token=>widget.session.token;
+  String get org=>widget.workspace.id;
+  bool get current=>mounted&&identical(ref.read(sessionProvider).session,widget.session)&&ref.read(selectedWorkspaceProvider)?.id==org;
+  @override
+  void initState(){super.initState();Future.microtask(load);}
+  Future<void> load()async{
+    if(!current)return;
+    setState((){busy=true;failed=false;data=null;});
+    try{
+      final result=await api.request(token,org,'contract-portfolio') as Map<String,dynamic>;
+      if(current)setState(()=>data=result);
+    }catch(e){
+      if(current&&e is ContractFailure&&e.status==401){ref.read(sessionProvider.notifier).expire(widget.session);}
+      else if(current)setState(()=>failed=true);
+    }finally{if(current)setState(()=>busy=false);}
+  }
+  Future<void> openInsight(String id)async{
+    if(!current||busy)return;
+    setState(()=>busy=true);
+    try{
+      final scopes=<Map<String,dynamic>>[];
+      for(var offset=0;;offset+=100){
+        final page=await api.list(token,org,'scopes',query:{'offset':'$offset','limit':'100'});
+        if(!current)return;
+        scopes.addAll(page.where((r)=>r['active']==true));
+        if(page.length<100)break;
+      }
+      if(!current)return;
+      await showDialog<void>(context:context,builder:(_)=>_ContractDetail(api:api,token:token,org:org,id:id,scopes:scopes));
+      if(current)await load();
+    }catch(e){
+      if(current&&e is ContractFailure&&e.status==401){ref.read(sessionProvider.notifier).expire(widget.session);}
+      else if(current)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Unable to open contract','تعذر فتح العقد'))));
+    }finally{if(current)setState(()=>busy=false);}
+  }
+
+  String alertLabel(BuildContext c,String code){
+    final en={'basis_unknown':'Tax basis not specified','original_unknown':'Original value missing','opening_difference':'Opening balance needs reconciliation','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past its end date','end_soon':'Contract end approaching'};
+    final ar={'basis_unknown':'الأساس الضريبي غير محدد','original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد'};
+    return tr(c,en[code]??'Review required',ar[code]??'يحتاج مراجعة');
+  }
+
+  @override
+  Widget build(BuildContext c){
+    final theme=Theme.of(c), colors=Theme.of(c).colorScheme;
+    final groups=(data?['groups'] as List?)??[];
+    final alerts=(data?['alerts'] as List?)??[];
+    final counts=(data?['status_counts'] as Map?)??{};
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      SignalPageHeading(path:tr(c,'WORKSPACE / COMMERCIAL OVERVIEW','مساحة العمل / نظرة تجارية'),title:tr(c,'Your contracts at a glance','أعمالك تحت السيطرة'),subtitle:widget.workspace.name),
+      Wrap(spacing:8,runSpacing:8,children:[
+        FilledButton.icon(onPressed:()=>widget.onNavigate(7),icon:const Icon(Icons.assignment_outlined),label:Text(tr(c,'Contracts','العقود'))),
+        OutlinedButton.icon(onPressed:()=>widget.onNavigate(6),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Scopes','النطاقات'))),
+        IconButton(onPressed:busy?null:load,tooltip:tr(c,'Refresh','تحديث'),icon:const Icon(Icons.refresh)),
+      ]),
+      const SizedBox(height:16),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Could not load portfolio. No totals are available.','تعذر تحميل المحفظة. الإجماليات غير متاحة.')),TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة')))])),
+      if(data!=null)...[
+        LayoutBuilder(builder:(c,constraints){
+          final width=constraints.maxWidth<600?constraints.maxWidth:(constraints.maxWidth-12)/2;
+          return Wrap(spacing:12,runSpacing:12,children:[
+            for(final item in [[tr(c,'All contracts','كل العقود'),data!['contract_count']],[tr(c,'Needs attention','تنبيهات تحتاج انتباهك'),data!['alert_count']]])
+              SizedBox(width:width,child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item[0].toString(),style:theme.textTheme.labelLarge),const SizedBox(height:8),Text(item[1].toString(),style:theme.textTheme.headlineMedium?.copyWith(color:colors.primary))]))),
+          ]);
+        }),
+        const SizedBox(height:16),
+        if(data!['contract_count']==0)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Start with your first contract','ابدأ بأول عقد'),style:theme.textTheme.titleLarge),const SizedBox(height:8),Text(tr(c,'Add scopes, then record an actual contract to activate insights.','أضف النطاقات ثم سجل عقدًا فعليًا لتفعيل التحليلات.')),TextButton(onPressed:()=>widget.onNavigate(7),child:Text(tr(c,'Open contracts','فتح العقود')))])),
+        if(counts.isNotEmpty)Wrap(spacing:8,runSpacing:4,children:[for(final e in counts.entries)Chip(label:Text('${_statusLabel(c,e.key.toString())} · ${e.value}'))]),
+        const SizedBox(height:16),
+        Text(tr(c,'Comparable contract values','قيم العقود القابلة للمقارنة'),style:theme.textTheme.titleLarge),
+        Text(tr(c,'Active and suspended contracts, separated by currency and tax basis.','العقود السارية والمتوقفة، منفصلة حسب العملة والأساس الضريبي.'),style:theme.textTheme.bodySmall),
+        const SizedBox(height:8),
+        if(groups.isEmpty)Text(tr(c,'No comparable amounts yet.','لا توجد قيم قابلة للمقارنة حتى الآن.')),
+        for(final g in groups)Padding(padding:const EdgeInsets.only(bottom:8),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${g['currency']} · ${_basisLabel(c,g['amount_basis'] as String?)}',style:theme.textTheme.labelMedium),
+          Text(_displayMoney(g['current_value']),style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
+          Text(tr(c,'${g['count']} contracts','${g['count']} عقود')),
+        ]))),
+        Text(tr(c,'Included: ${data!['included_count']} of ${data!['contract_count']} contracts. Other records are excluded from these totals.','تم احتساب ${data!['included_count']} من ${data!['contract_count']} عقود. باقي السجلات غير داخلة في هذه الإجماليات.'),style:theme.textTheme.bodySmall),
+        const SizedBox(height:20),
+        Text(tr(c,'Needs attention','يحتاج انتباهك'),style:theme.textTheme.titleLarge),
+        if(alerts.isEmpty)Text(tr(c,'No alerts in the available checks.','لا توجد تنبيهات في الفحوص المتاحة.')),
+        for(final a in alerts)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Card(elevation:0,margin:EdgeInsets.zero,child:ListTile(
+          onTap:busy?null:()=>openInsight(a['contract_id'] as String),
+          leading:Icon(a['severity']=='high'?Icons.error_outline:Icons.warning_amber_rounded,color:a['severity']=='high'?colors.error:colors.tertiary),
+          title:Text(alertLabel(c,a['code'].toString())),
+          subtitle:Text([a['contract_number'],a['name'],if(a['evidence']['days']!=null)tr(c,'Days to end: ${a['evidence']['days']}','الأيام للنهاية: ${a['evidence']['days']}'),if(a['evidence']['amount']!=null)_displayMoney(a['evidence']['amount'])].where((v)=>v!=null).join(' · ')),
+          trailing:const Icon(Icons.chevron_right),
+        ))),
+        if((data!['alert_count'] as int)>alerts.length)Text(tr(c,'Showing the first ${alerts.length} of ${data!['alert_count']} alerts.','عرض أول ${alerts.length} من ${data!['alert_count']} تنبيهًا.'),style:theme.textTheme.bodySmall),
+        const SizedBox(height:16),
+        SignalPanel(child:Text(tr(c,'Work-order, claim and forecast metrics are not available yet.','مؤشرات أوامر التكليف والمستخلصات والتوقعات غير متاحة حتى الآن.'))),
+        const SizedBox(height:8),
+        Text(tr(c,'As of ${data!['as_of']}','بتاريخ ${data!['as_of']}'),style:theme.textTheme.labelSmall),
+      ],
+    ]);
   }
 }

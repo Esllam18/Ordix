@@ -97,3 +97,8 @@ def adjustment(organization_id: UUID, contract_id: UUID, body: AdjustmentInput, 
 def metadata(organization_id: UUID, contract_id: UUID, body: MetadataInput, response: Response,
              user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
     return run(response, lambda: repo.update_metadata(user.id,str(organization_id),str(contract_id),body))
+
+
+@router.post("/scope-area-links/remove")
+def remove_area_link(organization_id: UUID, body: AreaLinkInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response,lambda:repo.remove_area_link(user.id,str(organization_id),str(body.scope_id),str(body.area_id)))

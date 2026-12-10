@@ -4,6 +4,7 @@ import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../../../core/localization/ordix_copy.dart';
 import 'health_providers.dart';
+import '../../contracts/presentation/contracts_page.dart';
 import '../../identity/presentation/session_controller.dart';
 import '../../organizations/presentation/workspace_providers.dart';
 
@@ -17,6 +18,9 @@ class StatusPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider).session;
     final workspace = ref.watch(selectedWorkspaceProvider);
+    if(!detailed&&onNavigate!=null&&session!=null&&workspace?.role=='owner'){
+      return ListView(padding:const EdgeInsets.all(24),children:[ContractPortfolio(onNavigate:onNavigate!)]);
+    }
     final api = ref.watch(healthProvider);
     final database = ref.watch(databaseReadyProvider);
     return LayoutBuilder(builder: (context, constraints) {

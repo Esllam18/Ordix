@@ -281,3 +281,13 @@ class ContractRepository(SqlTeamRepository):
                 "WHERE t.organization_id=:org ORDER BY t.id"
             ),{"org":org}).mappings().all()
             return portfolio_summary(rows,datetime.now(ZoneInfo("Africa/Cairo")).date())
+
+
+    def remove_area_link(self,actor,org,scope_id,area_id):
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.manage",write=True)
+            result=c.execute(text("DELETE FROM scope_area_links WHERE organization_id=:org AND scope_id=:scope AND area_id=:area"),
+                {"org":org,"scope":scope_id,"area":area_id})
+            if result.rowcount:
+                self._event(c,actor,org,scope_id,"scope.area_unlinked")
+            return {"removed":bool(result.rowcount)}
