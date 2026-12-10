@@ -220,3 +220,22 @@ def claim_tracking(organization_id: UUID,claim_id: UUID,body: ClaimTrackingInput
 @router.post("/claims/{claim_id}/workflow")
 def claim_workflow_action(organization_id: UUID,claim_id: UUID,body: ClaimWorkflowAction,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
     return run(response,lambda:repo.workflow_action(user.id,str(organization_id),str(claim_id),body))
+
+
+from typing import Literal
+from .boq_preview_repository import BoqPreviewRepository
+
+
+def boq_preview_repository():
+    return BoqPreviewRepository(get_engine())
+
+
+@router.get("/boq-preview/{kind}/{record_id}")
+def boq_preview(organization_id: UUID,kind: Literal["contract","work-order"],record_id: UUID,response: Response,
+                sheet: str | None=Query(None,max_length=128),first: int=Query(1,ge=1,le=100000),last: int=Query(30,ge=1,le=100000),
+                code: str=Query("A",pattern="^[A-Z]{1,3}$"),description: str=Query("B",pattern="^[A-Z]{1,3}$"),
+                unit: str=Query("C",pattern="^[A-Z]{1,3}$"),quantity: str=Query("D",pattern="^[A-Z]{1,3}$"),
+                rate: str=Query("E",pattern="^[A-Z]{1,3}$"),total: str=Query("F",pattern="^[A-Z]{1,3}$"),
+                user: User=Depends(current_user),repo: BoqPreviewRepository=Depends(boq_preview_repository)):
+    columns=dict(code=code,description=description,unit=unit,quantity=quantity,rate=rate,total=total)
+    return run(response,lambda:repo.read_preview(user.id,str(organization_id),kind,str(record_id),sheet,first,last,columns))
