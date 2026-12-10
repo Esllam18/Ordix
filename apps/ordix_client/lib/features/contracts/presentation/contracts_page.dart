@@ -138,7 +138,7 @@ class _RegisterState extends ConsumerState<_Register> {
 
   Future<void> linkArea(Map<String,dynamic> parent) async {
     final candidates=scopes.where((r)=>r['active']==true&&r['id']!=parent['id']&&!areaLinks.any((l)=>l['scope_id']==parent['id']&&l['area_id']==r['id'])).toList();
-    final picked=await showDialog<String>(context:context,builder:(_)=>_ScopeSearch(scopes:candidates));
+    final picked=await showDialog<String>(context:context,builder:(_)=>_ScopeSearch(scopes:candidates,areaFor:label(parent)));
     if(picked!=null&&current)await mutate('scope-area-links',body:{'scope_id':parent['id'],'area_id':picked});
   }
 
@@ -177,11 +177,17 @@ class _RegisterState extends ConsumerState<_Register> {
     final shownScopes = scopes.where(matches).toList();
     final shownReferences = references.where(matches).toList();
     return ListView(key: const Key('commercial-register-scroll'), padding: const EdgeInsets.all(20), children: [
-      SignalPageHeading(path: tr(context, 'WORKSPACE / OPERATIONS', 'مساحة العمل / العمليات'), title: title, subtitle: widget.workspace.name),
+      if(widget.showScopes) ...[
+        Text(tr(context,'WORKSPACE / SCOPES','مساحة العمل / النطاقات'),style:theme.textTheme.labelSmall),
+        const SizedBox(height:6),
+        Text(title,style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700)),
+        Text(tr(context,'Manage company scopes and their linked areas.','إدارة نطاقات الشركة والمناطق المرتبطة بها.'),style:theme.textTheme.bodyMedium),
+        const SizedBox(height:16),
+      ] else SignalPageHeading(path: tr(context, 'WORKSPACE / OPERATIONS', 'مساحة العمل / العمليات'), title: title, subtitle: widget.workspace.name),
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(onPressed: busy ? null : widget.showScopes ? addScope : addContract,
           icon: const Icon(Icons.add), label: Text(widget.showScopes ? tr(context, 'New scope', 'إضافة نطاق') : tr(context, 'New contract', 'إضافة عقد'))),
-        if (widget.showScopes) OutlinedButton.icon(onPressed: busy || references.every((r) => r['adopted_id'] != null) ? null : adoptAll,
+        if (widget.showScopes && pendingCount>0) OutlinedButton.icon(onPressed: busy ? null : adoptAll,
           icon: const Icon(Icons.playlist_add), label: Text(tr(context, 'Adopt reference list', 'إضافة القائمة المرجعية'))),
         OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh), label: Text(tr(context, 'Refresh', 'تحديث'))),
       ]),
@@ -191,10 +197,10 @@ class _RegisterState extends ConsumerState<_Register> {
       if (!widget.showScopes && scopes.isEmpty && !busy && error == null)
         SignalPanel(child: Text(tr(context, 'Add or adopt a scope before creating a contract.', 'أضف نطاقًا أو اختر من الدليل قبل تسجيل العقد.'))),
       if (!busy && error == null && widget.showScopes) ...[
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        _ScopeGrid(children:[
           _RegisterMetric(label: tr(context,'Active scopes','نطاقات نشطة'), value: '$activeCount', icon: Icons.account_tree_outlined),
           _RegisterMetric(label: tr(context,'Area links','ارتباطات المناطق'), value: '$linkedCount', icon: Icons.link),
-          _RegisterMetric(label: tr(context,'Reference candidates not adopted','مرشحات لم تُضف'), value: '$pendingCount', icon: Icons.playlist_add),
+          _RegisterMetric(label: tr(context,'Reference candidates not adopted','مسميات متاحة للإضافة'), value: '$pendingCount', icon: Icons.playlist_add),
         ]),
       ],
       const SizedBox(height: 12),
@@ -212,29 +218,50 @@ class _RegisterState extends ConsumerState<_Register> {
         if (!showReference) ...[
         Text(tr(context,'${shownScopes.length} matching scopes','${shownScopes.length} نطاق مطابق'), style: theme.textTheme.bodySmall),
         const SizedBox(height: 8),
-        SignalPanel(child: Column(children: [
-          if (shownScopes.isEmpty && !busy && error == null) Text(tr(context, 'No matching company scopes.', 'لا توجد نطاقات شركة مطابقة.')),
-          for (final r in shownScopes) ExpansionTile(
-            key: PageStorageKey('scope-${r['id']}'),
-            tilePadding:EdgeInsets.zero,leading:Icon(Icons.account_tree_outlined,color:theme.colorScheme.primary),title:Text(label(r)),
-            subtitle:Text(tr(context,'${areaLinks.where((l)=>l['scope_id']==r['id']).length} linked areas','${areaLinks.where((l)=>l['scope_id']==r['id']).length} مناطق مرتبطة')),
-            children:[
-              for(final a in scopes.where((a)=>areaLinks.any((l)=>l['scope_id']==r['id']&&l['area_id']==a['id'])))
-                ListTile(dense:true,title:Text(label(a)),leading:const Icon(Icons.subdirectory_arrow_right),trailing:IconButton(tooltip:tr(context,'Remove link','إزالة الربط'),onPressed:busy?null:()=>unlinkArea(r,a),icon:const Icon(Icons.link_off))),
-              if(r['active']==true) Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>linkArea(r),icon:const Icon(Icons.add_link),label:Text(tr(context,'Link existing area','ربط منطقة موجودة')))),
-            ]),
-        ])),
+        if(shownScopes.isEmpty&&!busy&&error==null) SignalPanel(child:Text(tr(context,'No matching company scopes.','لا توجد نطاقات شركة مطابقة.'))),
+        _ScopeGrid(children:[
+          for(final r in shownScopes) Card(
+            key:ValueKey('scope-card-${r['id']}'),
+            elevation:0,margin:EdgeInsets.zero,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:theme.colorScheme.outlineVariant)),
+            child:ExpansionTile(
+              key:PageStorageKey('scope-${r['id']}'),
+              tilePadding:const EdgeInsetsDirectional.fromSTEB(12,4,12,4),
+              childrenPadding:const EdgeInsets.fromLTRB(12,0,12,8),
+              leading:Icon(Icons.account_tree_outlined,color:theme.colorScheme.primary,size:20),
+              title:Text(label(r),style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700)),
+              subtitle:Text([
+                if(r['reference_code']!=null)r['reference_code'],
+                tr(context,'${areaLinks.where((l)=>l['scope_id']==r['id']).length} linked areas','${areaLinks.where((l)=>l['scope_id']==r['id']).length} مناطق مرتبطة'),
+                if(r['active']!=true)tr(context,'Inactive','غير نشط'),
+              ].join(' · '),style:theme.textTheme.bodySmall),
+              children:[
+                for(final a in scopes.where((a)=>areaLinks.any((l)=>l['scope_id']==r['id']&&l['area_id']==a['id'])))
+                  ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(label(a)),leading:const Icon(Icons.subdirectory_arrow_right,size:18),trailing:IconButton(tooltip:tr(context,'Remove link','إزالة الربط'),onPressed:busy?null:()=>unlinkArea(r,a),icon:const Icon(Icons.link_off))),
+                if(r['active']==true) Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>linkArea(r),icon:const Icon(Icons.add_link),label:Text(tr(context,'Link existing area','ربط منطقة موجودة')))),
+              ],
+            ),
+          ),
+        ]),
         ] else ...[
-        Text(tr(context, 'Telecom Egypt reference catalog', 'دليل المصرية للاتصالات المرجعي'), style: theme.textTheme.titleMedium),
-        Text(tr(context, 'Research candidates · not an official exhaustive list', 'مسميات بحثية · ليست حصرًا رسميًا شاملًا'), style: theme.textTheme.bodySmall),
-        const SizedBox(height: 8),
-        SignalPanel(child: Column(children: [
-          if (shownReferences.isEmpty && !busy && error == null) Text(tr(context,'No matching reference candidates.','لا توجد مسميات مرجعية مطابقة.')),
-          for (final r in shownReferences) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.location_on_outlined),
-            title: Text(label(r)), subtitle: Text('${r['code']} · ${r['display_group']}'),
-            trailing: r['adopted_id'] != null ? const Icon(Icons.check) : IconButton(tooltip: tr(context, 'Adopt scope', 'إضافة النطاق'),
-              onPressed: busy ? null : () => mutate('scopes/adopt', query: {'code': r['code'] as String}), icon: const Icon(Icons.add_circle_outline))),
-        ])),
+        Text(tr(context,'Telecom Egypt reference catalog','دليل المصرية للاتصالات المرجعي'),style:theme.textTheme.titleMedium),
+        Text(tr(context,'Research candidates · not an official exhaustive list','مسميات بحثية · ليست حصرًا رسميًا شاملًا'),style:theme.textTheme.bodySmall),
+        const SizedBox(height:8),
+        if(shownReferences.isEmpty&&!busy&&error==null) SignalPanel(child:Text(tr(context,'No matching reference candidates.','لا توجد مسميات مرجعية مطابقة.'))),
+        _ScopeGrid(children:[
+          for(final r in shownReferences) Card(
+            elevation:0,margin:EdgeInsets.zero,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:theme.colorScheme.outlineVariant)),
+            child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Row(children:[Icon(Icons.location_on_outlined,size:20,color:theme.colorScheme.primary),const SizedBox(width:8),Expanded(child:Text(label(r),style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700)))]),
+              const SizedBox(height:6),
+              Text('${r['code']} · ${r['display_group']}',style:theme.textTheme.bodySmall),
+              const SizedBox(height:8),
+              if(r['adopted_id']!=null)SignalStatus(label:tr(context,'Added to company','مضاف للشركة'),tone:SignalTone.success)
+              else TextButton.icon(onPressed:busy?null:()=>mutate('scopes/adopt',query:{'code':r['code'] as String}),icon:const Icon(Icons.add_circle_outline),label:Text(tr(context,'Adopt scope','إضافة النطاق'))),
+            ])),
+          ),
+        ]),
         ],
       ] else ...[
         DropdownButton<String>(isExpanded: true, value: scopeFilter ?? '*',
@@ -264,6 +291,20 @@ class _RegisterState extends ConsumerState<_Register> {
   }
 }
 
+class _ScopeGrid extends StatelessWidget {
+  const _ScopeGrid({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,constraints){
+    final largeText=MediaQuery.textScalerOf(context).scale(14)>20;
+    final columns=largeText?1:constraints.maxWidth>=960?3:constraints.maxWidth>=600?2:1;
+    final width=(constraints.maxWidth-12*(columns-1))/columns;
+    return Wrap(spacing:12,runSpacing:12,children:[
+      for(final child in children)SizedBox(width:width,child:child),
+    ]);
+  });
+}
+
 class _ScopeForm extends StatefulWidget {
   const _ScopeForm();
   @override
@@ -278,10 +319,13 @@ class _ScopeFormState extends State<_ScopeForm> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(tr(context, 'New scope', 'إضافة نطاق')),
-    content: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextFormField(controller: ar, maxLength: 200, decoration: InputDecoration(labelText: tr(context, 'Arabic name', 'الاسم العربي')), validator: (v) => v == null || v.trim().isEmpty ? tr(context,'Required','مطلوب') : null),
-      TextFormField(controller: en, maxLength: 200, decoration: InputDecoration(labelText: tr(context, 'English name (optional)', 'الاسم الإنجليزي (اختياري)'))),
-    ]))),
+    content: SizedBox(width:420,child:Form(key: form, child: SingleChildScrollView(child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize: MainAxisSize.min, children: [
+      Text(tr(context,'Enter the scope name used in your company records.','اكتب اسم النطاق كما تستخدمه في سجلات الشركة.')),
+      const SizedBox(height:16),
+      TextFormField(controller: ar, autofocus:true,textDirection:TextDirection.rtl,maxLength: 200, decoration: InputDecoration(labelText: tr(context, 'Arabic name', 'الاسم العربي'),counterText:''), validator: (v) => v == null || v.trim().isEmpty ? tr(context,'Required','مطلوب') : null),
+      const SizedBox(height:12),
+      TextFormField(controller: en,textDirection:TextDirection.ltr,maxLength: 200, decoration: InputDecoration(labelText: tr(context, 'English name (optional)', 'الاسم الإنجليزي (اختياري)'),counterText:'')),
+    ])))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context, 'Cancel', 'إلغاء'))),
       FilledButton(onPressed: () { if (form.currentState!.validate()) Navigator.pop(context, {'name_ar': ar.text.trim(), 'name_en': en.text.trim().isEmpty ? null : en.text.trim()}); }, child: Text(tr(context, 'Save', 'حفظ')))],
   );
@@ -519,8 +563,9 @@ class _DocumentSearchState extends State<_DocumentSearch> {
 }
 
 class _ScopeSearch extends StatefulWidget {
-  const _ScopeSearch({required this.scopes});
+  const _ScopeSearch({required this.scopes,this.areaFor});
   final List<Map<String,dynamic>> scopes;
+  final String? areaFor;
   @override
   State<_ScopeSearch> createState() => _ScopeSearchState();
 }
@@ -532,10 +577,16 @@ class _ScopeSearchState extends State<_ScopeSearch> {
     final matches = widget.scopes.where((r) => [r['name_ar'], r['name_en'], r['reference_code']]
         .any((v) => (v ?? '').toString().toLowerCase().contains(query.trim().toLowerCase())));
     return AlertDialog(
-      title: Text(tr(context,'Select scope','اختيار النطاق')),
-      content: SizedBox(width: 420, height: 300, child: Column(children: [
+      title: Text(widget.areaFor==null?tr(context,'Select scope','اختيار النطاق'):tr(context,'Link an area','ربط منطقة')),
+      content: SizedBox(width: 480, height: 380, child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children: [
+        if(widget.areaFor!=null)...[
+          Text(tr(context,"Choose an existing record to link to ${widget.areaFor}.","اختر سجلًا موجودًا لربطه بنطاق ${widget.areaFor}.")),
+          const SizedBox(height:12),
+        ],
         TextField(autofocus: true, onChanged: (v) => setState(() => query = v),
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(context,'Search scopes','بحث في النطاقات'))),
+        const SizedBox(height:8),
+        Text(tr(context,'${matches.length} matching records','${matches.length} سجل مطابق'),style:Theme.of(context).textTheme.labelSmall),
         Expanded(child: ListView(children: [
           for (final r in matches) ListTile(title: Text(tr(context,(r['name_en'] ?? r['name_ar']).toString(),r['name_ar'].toString())),
             subtitle: Text((r['reference_code'] ?? '').toString()), onTap: () => Navigator.pop(context,r['id'] as String)),
