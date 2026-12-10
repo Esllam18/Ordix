@@ -142,3 +142,13 @@ def order_adjustment(organization_id: UUID,order_id: UUID,body: WorkOrderAdjustm
 @router.post("/work-orders/{order_id}/status")
 def order_transition(organization_id: UUID,order_id: UUID,body: WorkOrderTransition,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
     return run(response,lambda:repo.transition_order(user.id,str(organization_id),str(order_id),body))
+
+
+@router.post("/work-orders/{order_id}/adjustments/preview")
+def preview_adjustment(organization_id: UUID,order_id: UUID,body: WorkOrderAdjustment,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.preview_change(user.id,str(organization_id),str(order_id),body,"adjustment"))
+
+
+@router.post("/work-orders/{order_id}/status/preview")
+def preview_transition(organization_id: UUID,order_id: UUID,body: WorkOrderTransition,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.preview_change(user.id,str(organization_id),str(order_id),body,"status"))

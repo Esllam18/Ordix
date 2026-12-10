@@ -2,6 +2,8 @@ from uuid import uuid4
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import json
+from hashlib import sha256
+from hmac import compare_digest
 from sqlalchemy import text, bindparam, JSON
 from sqlalchemy.exc import IntegrityError
 from app.modules.organizations.team_domain import TeamMissing, TeamConflict
@@ -129,11 +131,11 @@ class WorkOrderRepository(ContractRepository):
             self._authorize(c,actor,org,"contracts.read")
             return self._order_detail(c,org,oid)
 
-    def _record_change(self,c,actor,org,row,body,kind,changes,doc=None,version=None):
+    def _record_change(self,c,actor,org,row,body,kind,changes,doc=None,version=None,review=None):
         oid=row["id"]
         revision=row["revision"]+1
         before={k:row[k] for k in changes}
-        after=changes
+        after={**changes,"review":review}
         vals={**changes,"revision":revision,"org":org,"id":oid}
         sets=",".join(f"{k}=:{k}" for k in changes)
         c.execute(text(f"UPDATE work_orders SET {sets},revision=:revision WHERE organization_id=:org AND id=:id"),vals)
@@ -146,43 +148,75 @@ class WorkOrderRepository(ContractRepository):
         self._event(c,actor,org,oid,"work_order."+kind)
         return self._order_detail(c,org,oid)
 
-    def adjust_order(self,actor,org,oid,body):
-        try:
-            with self.engine.begin() as c:
-                self._authorize(c,actor,org,"contracts.manage",write=True)
-                row=self._order(c,org,oid)
-                if row["revision"]!=body.expected_revision or row["status"]!="issued" or row["amount_basis"]=="unknown" or body.effective_date>self._today() or (row["issue_date"] and body.effective_date<row["issue_date"]):
-                    raise TeamConflict()
-                contract=self._contract(c,org,row["contract_id"])
-                if (row["currency"],row["amount_basis"])!=(contract["currency"],contract["amount_basis"]):
-                    raise TeamConflict()
-                try:
-                    value=adjusted_value(row["current_value"],body.direction,body.amount)
-                except ValueError:
-                    raise TeamConflict() from None
-                version=self._document_version(c,org,body.document_id)
-                return self._record_change(c,actor,org,row,body,body.direction,{"current_value":value},str(body.document_id),version)
-        except IntegrityError:
-            raise TeamConflict() from None
-
-    def transition_order(self,actor,org,oid,body):
-        with self.engine.begin() as c:
-            self._authorize(c,actor,org,"contracts.manage",write=True)
-            row=self._order(c,org,oid)
-            if row["revision"]!=body.expected_revision or not next_status(row["status"],body.target) or body.effective_date>self._today() or (row["issue_date"] and body.effective_date<row["issue_date"] and body.target=="completed"):
+    def _change_plan(self,c,org,oid,body,operation):
+        row=self._order(c,org,oid)
+        if row["revision"]!=body.expected_revision or body.effective_date>self._today():
+            raise TeamConflict()
+        contract=self._contract(c,org,row["contract_id"])
+        doc=str(body.document_id) if body.document_id else None
+        version=self._document_version(c,org,body.document_id) if doc else None
+        issue_review=None
+        if operation=="adjustment":
+            if row["status"]!="issued" or row["amount_basis"]=="unknown" or (row["issue_date"] and body.effective_date<row["issue_date"]):
                 raise TeamConflict()
+            if (row["currency"],row["amount_basis"])!=(contract["currency"],contract["amount_basis"]):
+                raise TeamConflict()
+            try:
+                value=adjusted_value(row["current_value"],body.direction,body.amount)
+            except ValueError:
+                raise TeamConflict() from None
+            changes={"current_value":value}
+            kind=body.direction
+        else:
+            if not next_status(row["status"],body.target) or (row["issue_date"] and body.effective_date<row["issue_date"] and body.target=="completed"):
+                raise TeamConflict()
+            kind="status"
             changes={"status":body.target}
-            doc=str(body.document_id) if body.document_id else None
-            version=self._document_version(c,org,body.document_id) if doc else None
             if body.target=="issued":
                 if doc is None:
                     raise TeamConflict()
                 raw={k:row[k] for k in WorkOrderInput.model_fields if k in row}
                 raw.update(status="issued",issue_date=body.effective_date,document_id=doc,review_reason=body.reason)
                 model=WorkOrderInput.model_validate(raw)
-                contract,_,_,report=self._review(c,org,model,exclude_id=oid)
-                if report["duplicate"] or (row["currency"],row["amount_basis"])!=(contract["currency"],contract["amount_basis"]):
+                _,_,_,issue_review=self._review(c,org,model,exclude_id=oid)
+                if issue_review["duplicate"] or (row["currency"],row["amount_basis"])!=(contract["currency"],contract["amount_basis"]):
                     raise TeamConflict()
-                # The reason records the operator's decision, not approval or an entitlement.
                 changes.update(issue_date=body.effective_date,document_id=doc,document_version=version)
-            return self._record_change(c,actor,org,row,body,"status",changes,doc,version)
+        others=[dict(o) for o in c.execute(text("SELECT id,status,current_value,currency,amount_basis FROM work_orders WHERE organization_id=:org AND contract_id=:id AND id<>:oid"),{"org":org,"id":row["contract_id"],"oid":oid}).mappings()]
+        before=allocation(contract,[*others,row])
+        after=allocation(contract,[*others,{**row,**changes}])
+        report={"operation":operation,"kind":kind,"before":before,"after":after,
+                "order_value_before":format(row["current_value"],"f"),
+                "order_value_after":format(changes.get("current_value",row["current_value"]),"f"),
+                "status_before":row["status"],"status_after":changes.get("status",row["status"]),
+                "issue_review":issue_review}
+        # Optimistic confirmation of the exact review, repeated under organization lock.
+        token=sha256(json.dumps({"body":body.model_dump(mode="json",exclude={"review_token"}),
+            "order":oid,"org":org,"report":report,"document_version":version,
+            "contract_revision":contract["metadata_revision"],"contract_status":contract["status"],
+            "contract_value":format(contract["contract_value"],"f")},sort_keys=True).encode()).hexdigest()
+        report["review_token"]=token
+        return row,kind,changes,doc,version,report
+
+    def preview_change(self,actor,org,oid,body,operation):
+        with self.engine.begin() as c:
+            c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"),{"org":org})
+            self._authorize(c,actor,org,"contracts.manage")
+            return self._change_plan(c,org,oid,body,operation)[-1]
+
+    def apply_change(self,actor,org,oid,body,operation):
+        try:
+            with self.engine.begin() as c:
+                self._authorize(c,actor,org,"contracts.manage",write=True)
+                row,kind,changes,doc,version,report=self._change_plan(c,org,oid,body,operation)
+                if not body.review_token or not compare_digest(body.review_token,report["review_token"]):
+                    raise TeamConflict()
+                return self._record_change(c,actor,org,row,body,kind,changes,doc,version,report)
+        except IntegrityError:
+            raise TeamConflict() from None
+
+    def adjust_order(self,actor,org,oid,body):
+        return self.apply_change(actor,org,oid,body,"adjustment")
+
+    def transition_order(self,actor,org,oid,body):
+        return self.apply_change(actor,org,oid,body,"status")

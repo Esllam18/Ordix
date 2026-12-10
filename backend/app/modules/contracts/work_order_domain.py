@@ -58,6 +58,18 @@ from .domain import AdjustmentInput
 
 class WorkOrderAdjustment(AdjustmentInput):
     expected_revision: Annotated[int,Field(ge=0)]
+    review_token: Annotated[str,StringConstraints(pattern=r'^[a-f0-9]{64}
+
+
+class WorkOrderTransition(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    expected_revision: Annotated[int,Field(ge=0)]
+    review_token: Annotated[str,StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None = None
+    target: Literal["issued","completed","cancelled"]
+    effective_date: date
+    reason: Notes
+    document_id: UUID | None = None
+)] | None = None
 
 
 class WorkOrderTransition(BaseModel):

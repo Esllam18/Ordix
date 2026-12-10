@@ -275,6 +275,7 @@ class ContractRepository(SqlTeamRepository):
 
     def portfolio(self,actor,org):
         with self.engine.begin() as c:
+            c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"),{"org":org})
             self._authorize(c,actor,org,"contracts.read")
             rows=c.execute(text(
                 "SELECT t.id,t.contract_number,t.name,t.status,t.currency,t.amount_basis,t.contract_value,t.original_value,t.end_date,t.document_id,t.boq_document_id,"
