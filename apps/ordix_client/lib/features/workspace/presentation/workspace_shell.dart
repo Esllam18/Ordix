@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../identity/presentation/session_controller.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
@@ -30,6 +31,14 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
   ];
   static const mobileSections = [0, 3, 5, 4, 2];
 
+  Future<void> openNavigation(List<String> labels) async {
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => _NavigationSearch(labels: labels, icons: icons),
+    );
+    if (mounted && result != null) setState(() => section = result);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -39,7 +48,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav, Copy.team, Copy.documents]
         .map((label) => label.of(context)).toList();
     final page = switch (section) {
-      0 => const StatusPage(),
+      0 => StatusPage(onNavigate: (value) => setState(() => section = value)),
       1 => const StatusPage(detailed: true),
       2 => const SettingsPage(),
       3 => const WorkspacesPage(),
@@ -49,12 +58,21 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < OrdixBreakpoints.compact;
       final expanded = constraints.maxWidth >= OrdixBreakpoints.expanded;
-      return Scaffold(
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => openNavigation(labels),
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () => openNavigation(labels),
+        },
+        child: Focus(autofocus: true, child: Scaffold(
         appBar: AppBar(
           backgroundColor: theme.colorScheme.surface,
           title: const OrdixWordmark(),
           centerTitle: false,
+          toolbarHeight: compact ? 56 : 64,
+          titleSpacing: compact ? 12 : 20,
           actions: [
+            IconButton(key: const Key('navigation-search'), tooltip: Copy.quickNavigation.of(context),
+              onPressed: () => openNavigation(labels), icon: const Icon(Icons.search)),
             IconButton(
               key: const Key('open-workspaces'),
               tooltip: Copy.myWorkspaces.of(context),
@@ -67,7 +85,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                 onSelected: (value) => setState(() => section = value),
                 itemBuilder: (context) => [
                   PopupMenuItem(value: 1, child: Text(Copy.system.of(context))),
-                  PopupMenuItem(value: 2, child: Text(Copy.settings.of(context))),
+                  PopupMenuItem(value: 0, child: Text(Copy.overview.of(context))),
                 ],
               )
             else
@@ -92,9 +110,9 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
             const SizedBox(width: 8),
           ],
         ),
-        bottomNavigationBar: compact && mobileSections.contains(section)
+        bottomNavigationBar: compact
             ? NavigationBar(
-                selectedIndex: mobileSections.indexOf(section),
+                selectedIndex: mobileSections.contains(section) ? mobileSections.indexOf(section) : 0,
                 onDestinationSelected: (value) => setState(() => section = mobileSections[value]),
                 destinations: [
                   for (final i in mobileSections)
@@ -108,22 +126,26 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
             children: [
               if (!compact)
                 SizedBox(
-                  width: expanded ? 208 : 72,
+                  width: expanded ? 224 : 64,
                   child: ColoredBox(
                     color: nav.background,
                     child: ListView(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                       children: [
                         if (expanded)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Text(activeWorkspace?.name ?? Copy.workspace.of(context),
                               maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: nav.foreground, letterSpacing: 1)),
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: nav.foreground, fontWeight: FontWeight.w700)),
                           ),
                         const SizedBox(height: 16),
-                        for (var i = 0; i < labels.length; i++)
+                        for (final i in [0, 3, 5, 4, 2, 1]) ...[
+                          if (expanded && (i == 0 || i == 2))
+                            Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 12, 6),
+                              child: Text((i == 0 ? Copy.navigationWork : Copy.navigationAdmin).of(context),
+                                style: theme.textTheme.labelSmall?.copyWith(color: nav.foreground.withAlpha(170)))),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             child: Semantics(
@@ -138,17 +160,18 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                                   child: InkWell(
                                     onTap: () => setState(() => section = i),
                                     child: Padding(
-                                      padding: const EdgeInsets.all(12),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                       child: Row(
                                         mainAxisAlignment: expanded
                                             ? MainAxisAlignment.start
                                             : MainAxisAlignment.center,
                                         children: [
-                                          Icon(icons[i], color: nav.foreground, size: 20),
+                                          Icon(icons[i], color: section == i ? const Color(0xFFD0E87A) : nav.foreground, size: 20),
                                           if (expanded) ...[
                                             const SizedBox(width: 12),
                                             Expanded(child: Text(labels[i],
-                                              style: TextStyle(color: nav.foreground))),
+                                              style: TextStyle(color: section == i ? const Color(0xFFD0E87A) : nav.foreground,
+                                                fontSize: 13, fontWeight: section == i ? FontWeight.w600 : FontWeight.w400))),
                                           ],
                                         ],
                                       ),
@@ -158,6 +181,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -166,7 +190,42 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
             ],
           ),
         ),
-      );
+      )));
     });
+  }
+}
+
+class _NavigationSearch extends StatefulWidget {
+  const _NavigationSearch({required this.labels, required this.icons});
+  final List<String> labels;
+  final List<IconData> icons;
+
+  @override
+  State<_NavigationSearch> createState() => _NavigationSearchState();
+}
+
+class _NavigationSearchState extends State<_NavigationSearch> {
+  String query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [0, 3, 5, 4, 2, 1].where((i) =>
+      widget.labels[i].toLowerCase().contains(query.trim().toLowerCase())).toList();
+    return AlertDialog(
+      title: Text(Copy.quickNavigation.of(context)),
+      content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(autofocus: true, onChanged: (value) => setState(() => query = value),
+          onSubmitted: (_) { if (entries.isNotEmpty) Navigator.pop(context, entries.first); },
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: Copy.findSection.of(context))),
+        const SizedBox(height: 8),
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          if (entries.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(Copy.noSections.of(context))),
+          for (final i in entries)
+            ListTile(dense: true, leading: Icon(widget.icons[i]), title: Text(widget.labels[i]),
+              onTap: () => Navigator.pop(context, i)),
+        ])),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.cancelAction.of(context)))],
+    );
   }
 }

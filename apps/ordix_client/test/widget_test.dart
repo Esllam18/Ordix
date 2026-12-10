@@ -107,4 +107,18 @@ void main() {
     expect(find.text('Could not save preferences. Try again.'), findsOneWidget);
     expect(find.text('Appearance'), findsOneWidget);
   });
+
+  testWidgets('quick navigation finds settings and opens the real page', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('navigation-search')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'settings');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

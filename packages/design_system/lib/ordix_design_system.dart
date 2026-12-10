@@ -43,6 +43,13 @@ abstract final class SignalTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: dark ? darkBackground : lightBackground,
       dividerColor: scheme.outlineVariant,
+      appBarTheme: AppBarTheme(elevation: 0, scrolledUnderElevation: 0, backgroundColor: scheme.surface),
+      navigationBarTheme: NavigationBarThemeData(height: 68, backgroundColor: scheme.surface,
+        indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        side: BorderSide(color: scheme.outline),
+      )),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),

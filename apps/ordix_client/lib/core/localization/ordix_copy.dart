@@ -1,6 +1,16 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  quickNavigation('Quick navigation', 'التنقل السريع'),
+  findSection('Find a section', 'ابحث عن قسم'),
+  noSections('No matching sections', 'لا توجد أقسام مطابقة'),
+  navigationWork('WORKSPACE', 'مساحة العمل'),
+  navigationAdmin('PREFERENCES & SYSTEM', 'التفضيلات والنظام'),
+  dashboardChooseCompany('Choose a company to start working.', 'اختر شركة لبدء العمل.'),
+  dashboardSwitchCompany('Choose or switch company', 'اختيار أو تبديل الشركة'),
+  dashboardOpenDocuments('Open document library', 'فتح مكتبة المستندات'),
+  dashboardOpenTeam('Manage company team', 'إدارة فريق الشركة'),
+
   uploadMultiple('Upload multiple', 'رفع عدة ملفات'),
   batchProgress('Upload results', 'نتائج الرفع'),
   batchPending('Pending', 'في الانتظار'),

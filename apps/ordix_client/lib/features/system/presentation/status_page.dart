@@ -4,14 +4,19 @@ import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../../../core/localization/ordix_copy.dart';
 import 'health_providers.dart';
+import '../../identity/presentation/session_controller.dart';
+import '../../organizations/presentation/workspace_providers.dart';
 
 class StatusPage extends ConsumerWidget {
-  const StatusPage({super.key, this.detailed = false});
+  const StatusPage({super.key, this.detailed = false, this.onNavigate});
 
   final bool detailed;
+  final ValueChanged<int>? onNavigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider).session;
+    final workspace = ref.watch(selectedWorkspaceProvider);
     final api = ref.watch(healthProvider);
     final database = ref.watch(databaseReadyProvider);
     return LayoutBuilder(builder: (context, constraints) {
@@ -23,13 +28,37 @@ class StatusPage extends ConsumerWidget {
           ready: Copy.databaseReady.of(context), unavailable: Copy.databaseUnavailable.of(context)),
       ];
       return ListView(
-        padding: EdgeInsets.all(compact ? 20 : 40),
+        padding: EdgeInsets.all(compact ? 16 : 32),
         children: [
           SignalPageHeading(
             path: (detailed ? Copy.systemPath : Copy.overviewPath).of(context),
             title: (detailed ? Copy.systemTitle : Copy.overviewTitle).of(context),
             subtitle: (detailed ? Copy.systemSubtitle : Copy.overviewSubtitle).of(context),
           ),
+          if (!detailed && onNavigate != null) ...[
+            SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(Copy.accountProfile.of(context), style: Theme.of(context).textTheme.labelSmall),
+              const SizedBox(height: 6),
+              Text(session?.displayName ?? '', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              Text(workspace?.name ?? Copy.dashboardChooseCompany.of(context)),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(onPressed: () => onNavigate!(3), icon: const Icon(Icons.business_outlined),
+                label: Text(Copy.dashboardSwitchCompany.of(context))),
+            ])),
+            const SizedBox(height: 16),
+            if (workspace?.role == 'owner') ...[
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(onPressed: () => onNavigate!(5), icon: const Icon(Icons.folder_outlined),
+                  label: Text(Copy.dashboardOpenDocuments.of(context))),
+                OutlinedButton.icon(onPressed: () => onNavigate!(4), icon: const Icon(Icons.groups_outlined),
+                  label: Text(Copy.dashboardOpenTeam.of(context))),
+              ]),
+              const SizedBox(height: 16),
+            ],
+            Text(Copy.systemTitle.of(context), style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+          ],
           if (compact) ...[
             panels[0],
             const SizedBox(height: 12),
