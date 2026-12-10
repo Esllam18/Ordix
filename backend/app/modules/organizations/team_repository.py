@@ -8,7 +8,7 @@ from .team_domain import AuditEvent, TeamMember, TeamDenied, TeamConflict, TeamM
 
 
 MEMBERS = (
-    "SELECT u.id,u.email,u.display_name,m.role,(m.active AND u.active) AS active "
+    "SELECT u.id,u.email,u.display_name,m.role,m.active AS active "
     "FROM organization_memberships m JOIN identity_users u ON u.id=m.user_id "
     "WHERE m.organization_id=:org"
 )
@@ -97,8 +97,12 @@ class SqlTeamRepository:
         with self.engine.connect() as c:
             self._authorize(c, actor, org, "audit.read")
             rows = c.execute(text(
-                "SELECT id,actor_id,target_id,action,created_at FROM organization_audit "
-                "WHERE organization_id=:org ORDER BY created_at DESC,id DESC LIMIT :limit OFFSET :offset"
+                "SELECT a.id,a.actor_id,a.target_id,a.action,a.created_at, "
+                "actor.display_name AS actor_name,target.display_name AS target_name "
+                "FROM organization_audit a LEFT JOIN identity_users actor ON actor.id=a.actor_id "
+                "LEFT JOIN identity_users target ON target.id=a.target_id "
+                "WHERE a.organization_id=:org ORDER BY a.created_at DESC,a.id DESC LIMIT :limit OFFSET :offset"
             ), {"org": org, "offset": offset, "limit": limit}).mappings()
             return [AuditEvent(id=r["id"], actor_id=r["actor_id"], target_id=r["target_id"],
-                               action=r["action"], created_at=r["created_at"].isoformat()) for r in rows]
+                               action=r["action"], created_at=r["created_at"].isoformat(),
+                               actor_name=r["actor_name"], target_name=r["target_name"]) for r in rows]

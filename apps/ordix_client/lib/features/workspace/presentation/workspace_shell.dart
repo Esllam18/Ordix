@@ -8,6 +8,7 @@ import '../../settings/presentation/settings_page.dart';
 import '../../organizations/presentation/workspaces_page.dart';
 import '../../organizations/presentation/workspace_providers.dart';
 import '../../system/presentation/status_page.dart';
+import '../../team/presentation/team_page.dart';
 
 class WorkspaceShell extends ConsumerStatefulWidget {
   const WorkspaceShell({super.key});
@@ -23,6 +24,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     Icons.dns_outlined,
     Icons.tune_outlined,
     Icons.business_outlined,
+    Icons.groups_outlined,
   ];
 
   @override
@@ -31,13 +33,14 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final session = ref.watch(sessionProvider);
     final nav = theme.extension<SignalNavigation>()!;
     final activeWorkspace = ref.watch(selectedWorkspaceProvider);
-    final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav]
+    final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav, Copy.team]
         .map((label) => label.of(context)).toList();
     final page = switch (section) {
       0 => const StatusPage(),
       1 => const StatusPage(detailed: true),
       2 => const SettingsPage(),
-      _ => const WorkspacesPage(),
+      3 => const WorkspacesPage(),
+      _ => const TeamPage(),
     };
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < OrdixBreakpoints.compact;

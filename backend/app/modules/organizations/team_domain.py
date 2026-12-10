@@ -44,6 +44,8 @@ class AuditEvent:
     target_id: str
     action: str
     created_at: str
+    actor_name: str | None = None
+    target_name: str | None = None
 
 
 class TeamRepository(Protocol):

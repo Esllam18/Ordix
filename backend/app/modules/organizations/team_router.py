@@ -38,6 +38,8 @@ class AuditResponse(BaseModel):
     target_id: str
     action: str
     created_at: str
+    actor_name: str | None = None
+    target_name: str | None = None
 
 
 def execute(response, operation):
