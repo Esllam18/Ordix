@@ -46,6 +46,11 @@ def command_center(contracts, orders, claims, items, catalog_reviews, quantity_s
             if "amount" in evidence:
                 evidence.update(currency=contract["currency"],amount_basis=contract["amount_basis"])
             add("contract",contract,a["code"],a["severity"],**evidence)
+        for contract in contracts:
+            if contract["status"]=="cancelled":
+                linked=[o for o in by_contract[contract["id"]] if o["status"]!="cancelled"]
+                if linked:
+                    add("contract",contract,"cancelled_parent_conflict","high",order_count=len(linked))
         phase_counts=Counter()
         untracked=overdue=follow_up=finished=0
         groups=defaultdict(lambda:{"order_count":0,"order_value":Decimal(0),"claim_value":Decimal(0)})

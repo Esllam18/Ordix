@@ -49,3 +49,8 @@ def test_unknown_tax_and_stale_allowance():
 def test_empty_is_empty_not_forecast():
     r=run(contracts=[],orders=[],claims=[],items=[])
     assert r["alert_count"]==0 and r["claim_count"]==0 and not r["forecast_available"]
+
+
+def test_cancelled_parent_conflict_visible():
+    r=run(contracts=[{**CONTRACT,"status":"cancelled"}])
+    assert any(a["code"]=="cancelled_parent_conflict" and a["severity"]=="high" for a in r["alerts"])

@@ -43,23 +43,34 @@ class WorkOrderRepository(ContractRepository):
         report["duplicate"]=bool(duplicate)
         return contract,scope,area,report
 
+    def _creation_plan(self,c,org,body):
+        contract,scope,area,report=self._review(c,org,body)
+        doc=self._document_version(c,org,body.document_id) if body.document_id else None
+        boq=self._document_version(c,org,body.boq_document_id,xlsx=True) if body.boq_document_id else None
+        report["can_save"]=contract["status"]!="cancelled" and (
+            body.status!="issued" or (doc is not None and body.issue_date is not None and body.issue_date<=self._today()))
+        report["review_token"]=sha256(json.dumps({"org":org,"body":body.model_dump(mode="json",exclude={"review_token","review_reason"}),
+            "scope":scope,"area":area,"report":report,"document_version":doc,"boq_version":boq,
+            "contract_revision":contract["metadata_revision"],"contract_status":contract["status"]},sort_keys=True).encode()).hexdigest()
+        return contract,scope,area,doc,boq,report
+
     def preview(self,actor,org,body):
         with self.engine.begin() as c:
             c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"),{"org":org})
             self._authorize(c,actor,org,"contracts.read")
-            return self._review(c,org,body)[3]
+            return self._creation_plan(c,org,body)[-1]
 
     def create_order(self,actor,org,body):
         try:
             with self.engine.begin() as c:
                 self._authorize(c,actor,org,"contracts.manage",write=True)
-                contract,scope,area,report=self._review(c,org,body)
-                if report["duplicate"] or (body.status=="issued" and report["requires_review"] and not body.review_reason):
+                contract,scope,area,doc,boq,report=self._creation_plan(c,org,body)
+                if (not report["can_save"] or report["duplicate"] or not body.review_token or
+                    not compare_digest(body.review_token,report["review_token"]) or
+                    (body.status=="issued" and report["requires_review"] and not body.review_reason)):
                     raise TeamConflict()
-                doc=self._document_version(c,org,body.document_id) if body.document_id else None
-                boq=self._document_version(c,org,body.boq_document_id,xlsx=True) if body.boq_document_id else None
                 oid=str(uuid4())
-                values=body.model_dump(exclude={"contract_id","scope_id","area_id","document_id","boq_document_id"})
+                values=body.model_dump(exclude={"contract_id","scope_id","area_id","document_id","boq_document_id","review_token"})
                 values.update(organization_id=org,id=oid,contract_id=str(body.contract_id),scope_id=scope,area_id=area,
                     number_key=number_key(body.number),currency=contract["currency"],amount_basis=contract["amount_basis"],
                     document_id=str(body.document_id) if body.document_id else None,document_version=doc,
@@ -155,6 +166,8 @@ class WorkOrderRepository(ContractRepository):
         if row["revision"]!=body.expected_revision or body.effective_date>self._today():
             raise TeamConflict()
         contract=self._contract(c,org,row["contract_id"])
+        if contract["status"]=="cancelled" and not (operation=="status" and body.target=="cancelled"):
+            raise TeamConflict()
         doc=str(body.document_id) if body.document_id else None
         version=self._document_version(c,org,body.document_id) if doc else None
         issue_review=None
@@ -171,6 +184,8 @@ class WorkOrderRepository(ContractRepository):
             kind=body.direction
         else:
             if not next_status(row["status"],body.target) or (row["issue_date"] and body.effective_date<row["issue_date"] and body.target=="completed"):
+                raise TeamConflict()
+            if body.target=="cancelled" and c.execute(text("SELECT 1 FROM claims WHERE organization_id=:org AND work_order_id=:oid AND status<>\'cancelled\' LIMIT 1"),{"org":org,"oid":oid}).scalar_one_or_none():
                 raise TeamConflict()
             kind="status"
             changes={"status":body.target}

@@ -30,7 +30,9 @@ class ClaimRepository(WorkOrderRepository):
             existing=self._get_claim(c,org,exclude_id)
             if existing['document_id']==str(body.document_id):
                 version=existing['document_version']
-        report["can_issue"]=order["status"] in ("issued","completed") and body.claim_date is not None and body.claim_date<=self._today() and body.number is not None and body.gross_value is not None
+        parent=self._contract(c,org,order["contract_id"])
+        report["can_save"]=parent["status"]!="cancelled" and order["status"]!="cancelled"
+        report["can_issue"]=report["can_save"] and order["status"] in ("issued","completed") and body.claim_date is not None and body.claim_date<=self._today() and body.number is not None and body.gross_value is not None
         report["review_token"]=sha256(json.dumps({"org":org,"body":body.model_dump(mode="json",exclude={"review_token","review_reason"}),"report":report,"po_revision":order["revision"],"document_version":version,"exclude_id":exclude_id},sort_keys=True).encode()).hexdigest()
         return order,version,report
 
@@ -47,7 +49,7 @@ class ClaimRepository(WorkOrderRepository):
                 order,version,report=self._plan(c,org,body)
                 if report["duplicate"] or not body.review_token or not compare_digest(body.review_token,report["review_token"]):
                     raise TeamConflict()
-                if order["status"]=="cancelled" or (body.status=="issued" and (not report["can_issue"] or (report["requires_review"] and not body.review_reason))):
+                if not report["can_save"] or (body.status=="issued" and (not report["can_issue"] or (report["requires_review"] and not body.review_reason))):
                     raise TeamConflict()
                 cid=str(uuid4())
                 values=body.model_dump(exclude={"work_order_id","document_id","review_token"})
@@ -146,7 +148,7 @@ class ClaimRepository(WorkOrderRepository):
         if row["status"]!="draft" or row["revision"]!=body.expected_revision or row["work_order_id"]!=str(body.work_order_id):
             raise TeamConflict()
         order,version,report=self._plan(c,org,body,cid)
-        if order["status"]=="cancelled":
+        if not report["can_save"]:
             raise TeamConflict()
         return row,version,report
 

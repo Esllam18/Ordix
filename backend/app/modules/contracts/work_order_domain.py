@@ -7,6 +7,7 @@ from .domain import Money
 Short = Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=120)]
 Title = Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=240)]
 Notes = Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=4000)]
+ReviewToken = Annotated[str,StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
 def number_key(value: str) -> str:
@@ -39,6 +40,7 @@ class WorkOrderInput(BaseModel):
     boq_document_id: UUID | None = None
     notes: Notes | None = None
     review_reason: Notes | None = None
+    review_token: ReviewToken | None = None
 
     @model_validator(mode="after")
     def validate_fields(self):
@@ -54,8 +56,6 @@ class WorkOrderInput(BaseModel):
 
 
 from .domain import AdjustmentInput
-
-ReviewToken = Annotated[str,StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
 class WorkOrderAdjustment(AdjustmentInput):

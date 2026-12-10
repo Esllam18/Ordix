@@ -223,6 +223,8 @@ class ContractRepository(SqlTeamRepository):
                 raise TeamMissing()
             if row["metadata_revision"] != body.expected_revision:
                 raise TeamConflict()
+            if body.status=="cancelled" and row["status"]!="cancelled" and c.execute(text("SELECT 1 FROM work_orders WHERE organization_id=:org AND contract_id=:id AND status<>\'cancelled\' LIMIT 1"),{"org":org,"id":cid}).scalar_one_or_none():
+                raise TeamConflict()
             values=body.model_dump(exclude={"reason","expected_revision","additional_scope_ids"})
             # Only the explicit metadata fields are mutable; financial values, identity,
             # primary scope and pinned document versions are never changed by this operation.
