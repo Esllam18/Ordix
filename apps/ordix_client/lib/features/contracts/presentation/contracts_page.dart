@@ -416,16 +416,16 @@ class _ContractFormState extends State<_ContractForm> {
       const SizedBox(height: 12),
       TextFormField(controller: currency, maxLength: 3, textCapitalization: TextCapitalization.characters,
         validator: (v) => RegExp(r'^[A-Z]{3}$').hasMatch(v ?? '') ? null : tr(context,'Three-letter currency','رمز عملة من 3 أحرف'), decoration: InputDecoration(labelText: tr(context,'Currency','العملة'))),
-      DropdownButtonFormField<String>(value: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
+      DropdownButtonFormField<String>(initialValue: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
         items: [for (final k in ['unknown','before_tax','including_tax']) DropdownMenuItem(value:k, child:Text(_basisLabel(context,k)))], onChanged:(v) => setState(()=>basis=v!)),
       ] else Text(tr(context,'Financial values are changed only through approved adjustments.','القيم المالية تتغير فقط من خلال التعديلات المعتمدة.')),
-      DropdownButtonFormField<String>(value: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
+      DropdownButtonFormField<String>(initialValue: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
         items: [for (final k in ['unknown','draft','active','suspended','completed','cancelled']) DropdownMenuItem(value:k, child:Text(_statusLabel(context,k)))], onChanged:(v) => setState(()=>status=v!)),
       const SizedBox(height: 12),
       TextFormField(controller: duration, onChanged:(_)=>setState((){}), keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
         validator:(v) { if(v==null || v.trim().isEmpty) return null; final n=int.tryParse(v); return n!=null && n>0 && n<=36500 ? null : tr(context,'Invalid duration','مدة غير صحيحة'); }),
-      DropdownButtonFormField<String>(value:durationUnit, items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!)),
-      DropdownButtonFormField<String>(value:convention,decoration:InputDecoration(labelText:tr(context,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(context,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(context,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(context,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
+      DropdownButtonFormField<String>(initialValue:durationUnit, items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!)),
+      DropdownButtonFormField<String>(initialValue:convention,decoration:InputDecoration(labelText:tr(context,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(context,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(context,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(context,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
       Wrap(spacing: 8, children: [
         OutlinedButton(onPressed: chooseAcceptance, child: Text(date(acceptance) ?? tr(context,'Acceptance date','تاريخ برقية القبول'))),
         OutlinedButton(onPressed: () => chooseDate(true), child: Text(date(start) ?? tr(context,'Start date','تاريخ البداية'))),
@@ -679,7 +679,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
   Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Record approved adjustment','تسجيل تعديل قيمة معتمد')),
     content:SizedBox(width:420,child:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(tr(c,'Use the same currency and tax basis as the contract. Only record an approved amendment not already included.','استخدم نفس عملة وأساس العقد الضريبي. سجل تعديلًا معتمدًا وغير مضاف سابقًا فقط.')),
-      DropdownButtonFormField<String>(value:direction,items:[DropdownMenuItem(value:'increase',child:Text(tr(c,'Increase','زيادة'))),DropdownMenuItem(value:'decrease',child:Text(tr(c,'Decrease','تخفيض')))],onChanged:(v)=>setState(()=>direction=v!)),
+      DropdownButtonFormField<String>(initialValue:direction,items:[DropdownMenuItem(value:'increase',child:Text(tr(c,'Increase','زيادة'))),DropdownMenuItem(value:'decrease',child:Text(tr(c,'Decrease','تخفيض')))],onChanged:(v)=>setState(()=>direction=v!)),
       TextFormField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Amount','المبلغ')),validator:(v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v??'')&&(double.tryParse(v!)??0)>0?null:tr(c,'Invalid amount','مبلغ غير صحيح')),
       TextFormField(controller:reference,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Official reference','مرجع التعديل')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
       TextFormField(controller:reason,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Reason','السبب')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
@@ -873,8 +873,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
         Text(tr(c,'Act next','أولويات التدخل'),style:theme.textTheme.titleLarge),
         Text(tr(c,'${d['alert_count']} alerts across ${d['affected_records']} records. One record may need several actions.','${d['alert_count']} تنبيهًا على ${d['affected_records']} سجل. السجل الواحد قد يحتاج أكثر من إجراء.'),style:theme.textTheme.bodySmall),
         Wrap(spacing:12,runSpacing:8,children:[
-          SizedBox(width:210,child:DropdownButtonFormField<String>(value:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
-          SizedBox(width:210,child:DropdownButtonFormField<String>(value:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
+          SizedBox(width:210,child:DropdownButtonFormField<String>(initialValue:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
+          SizedBox(width:210,child:DropdownButtonFormField<String>(initialValue:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
         ]),
         if(alerts.isEmpty)SignalPanel(child:Text(tr(c,'No matching alerts in the available checks.','لا توجد تنبيهات مطابقة في الفحوص المتاحة.'))),
         for(final a in alerts)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Card(elevation:0,margin:EdgeInsets.zero,child:ListTile(
@@ -1175,12 +1175,12 @@ class _PoFormState extends State<_PoForm>{
     TextFormField(controller:original,keyboardType:const TextInputType.numberWithOptions(decimal:true),validator:(v)=>v==null||v.trim().isEmpty?null:amount(v),decoration:InputDecoration(labelText:tr(c,'Original value (optional)','القيمة الأصلية (اختياري)'))),
     TextFormField(controller:value,keyboardType:const TextInputType.numberWithOptions(decimal:true),validator:amount,decoration:InputDecoration(labelText:tr(c,'Current value','القيمة الحالية'))),
     Text('${widget.contract['currency']} · ${_basisLabel(c,widget.contract['amount_basis'] as String?)}',style:Theme.of(c).textTheme.bodySmall),
-    DropdownButtonFormField<String>(value:status,decoration:InputDecoration(labelText:tr(c,'Status','الحالة')),items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_poStatus(c,x)))],onChanged:(v)=>setState(()=>status=v!)),
+    DropdownButtonFormField<String>(initialValue:status,decoration:InputDecoration(labelText:tr(c,'Status','الحالة')),items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_poStatus(c,x)))],onChanged:(v)=>setState(()=>status=v!)),
     Wrap(spacing:8,children:[OutlinedButton(onPressed:()=>pickDate('issue'),child:Text(date(issue)??tr(c,'Issue date','تاريخ الإصدار'))),OutlinedButton(onPressed:()=>pickDate('start'),child:Text(date(start)??tr(c,'Start','البداية'))),OutlinedButton(onPressed:()=>pickDate('end'),child:Text(date(end)??tr(c,'End','النهاية')))]),
     TextFormField(controller:duration,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(c,'Stated duration','المدة المسجلة')),validator:(v){if(v==null||v.trim().isEmpty)return null;final n=int.tryParse(v.trim());return n!=null&&n>0&&n<=36500?null:tr(c,'Invalid duration','مدة غير صحيحة');}),
-    DropdownButtonFormField<String>(value:unit,items:[for(final x in ['days','months','years'])DropdownMenuItem(value:x,child:Text(_unitLabel(c,x)))],onChanged:(v)=>setState(()=>unit=v!)),
-    DropdownButtonFormField<String>(value:convention,decoration:InputDecoration(labelText:tr(c,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(c,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(c,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(c,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
-    DropdownButtonFormField<String>(value:assessment,decoration:InputDecoration(labelText:tr(c,'Scope assessment','مراجعة النطاق')),items:[DropdownMenuItem(value:'undetermined',child:Text(tr(c,'Needs review','يحتاج مراجعة'))),DropdownMenuItem(value:'inside',child:Text(tr(c,'Inside scope','داخل النطاق'))),DropdownMenuItem(value:'outside',child:Text(tr(c,'Outside scope','خارج النطاق')))],onChanged:(v)=>setState(()=>assessment=v!)),
+    DropdownButtonFormField<String>(initialValue:unit,items:[for(final x in ['days','months','years'])DropdownMenuItem(value:x,child:Text(_unitLabel(c,x)))],onChanged:(v)=>setState(()=>unit=v!)),
+    DropdownButtonFormField<String>(initialValue:convention,decoration:InputDecoration(labelText:tr(c,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(c,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(c,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(c,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
+    DropdownButtonFormField<String>(initialValue:assessment,decoration:InputDecoration(labelText:tr(c,'Scope assessment','مراجعة النطاق')),items:[DropdownMenuItem(value:'undetermined',child:Text(tr(c,'Needs review','يحتاج مراجعة'))),DropdownMenuItem(value:'inside',child:Text(tr(c,'Inside scope','داخل النطاق'))),DropdownMenuItem(value:'outside',child:Text(tr(c,'Outside scope','خارج النطاق')))],onChanged:(v)=>setState(()=>assessment=v!)),
     if(assessment!='undetermined')field(evidence,'Evidence / contractual reference','مرجع قرار النطاق',max:4000,required:true),
     OutlinedButton.icon(onPressed:()=>pickDoc(false),icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Work-order document','مستند التكليف'))),
     OutlinedButton.icon(onPressed:()=>pickDoc(true),icon:const Icon(Icons.table_chart_outlined),label:Text(boq?['filename']?.toString()??tr(c,'Rate sheet (Excel)','مقايسة Excel'))),
@@ -1381,7 +1381,7 @@ class _PoTransitionFormState extends State<_PoTransitionForm>{
   @override
   Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Change order status','تغيير حالة التكليف')),
     content:SizedBox(width:440,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-      DropdownButtonFormField<String>(value:target,items:[for(final x in widget.status=='draft'?['issued','cancelled']:['completed'])DropdownMenuItem(value:x,child:Text(_poStatus(c,x)))],onChanged:(v)=>setState(()=>target=v!)),
+      DropdownButtonFormField<String>(initialValue:target,items:[for(final x in widget.status=='draft'?['issued','cancelled']:['completed'])DropdownMenuItem(value:x,child:Text(_poStatus(c,x)))],onChanged:(v)=>setState(()=>target=v!)),
       Text(tr(c,'Completing an order retains its allocated contract value. Issued cancellation is disabled until claim reconciliation is available.','إكمال التكليف لا يلغي قيمته المخصصة من العقد. إلغاء التكليف الصادر مؤجل لحين ربط المستخلصات.')),
       OutlinedButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:effective??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime.now());if(mounted&&d!=null)setState(()=>effective=d);},child:Text(effective?.toIso8601String().split('T').first??tr(c,'Effective date','تاريخ السريان'))),
       TextField(controller:reason,maxLength:4000,maxLines:3,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:tr(c,'Reason / approved reference','السبب / المرجع المعتمد'))),
@@ -1661,7 +1661,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
         TextFormField(controller:number,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Claim code','رقم المستخلص')),validator:(v)=>status=='issued'&&(v==null||v.trim().isEmpty)?tr(c,'Required for issue','مطلوب عند الإصدار'):null),
         TextFormField(controller:claimType,enabled:!busy,maxLength:120,decoration:InputDecoration(labelText:tr(c,'Claim type (or enter custom)','نوع المستخلص أو نوع مخصص'))),
         if(types.isNotEmpty)Wrap(spacing:6,runSpacing:4,children:[for(final x in types)ActionChip(label:Text(tr(c,x['en'].toString(),x['ar'].toString())+(x['source']=='suggested'?tr(c,' (suggested)',' (مقترح)'):'')),onPressed:busy?null:()=>claimType.text=x['ar'].toString())]),
-        DropdownButtonFormField<String>(value:status,items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_claimStatus(c,x)))],onChanged:busy?null:(v)=>setState(()=>status=v!)),
+        DropdownButtonFormField<String>(initialValue:status,items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_claimStatus(c,x)))],onChanged:busy?null:(v)=>setState(()=>status=v!)),
         Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pickDate('claim'),child:Text(date(claimDate)??tr(c,'Claim date (when known)','تاريخ المستخلص عند توفره'))),OutlinedButton(onPressed:busy?null:()=>pickDate('start'),child:Text(date(start)??tr(c,'Period start','بداية الفترة'))),OutlinedButton(onPressed:busy?null:()=>pickDate('end'),child:Text(date(end)??tr(c,'Period end','نهاية الفترة')))]),
         TextFormField(controller:gross,enabled:!busy,validator:(v)=>status=='draft'&&!split&&(v==null||v.trim().isEmpty)?null:amount(v),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Total including tax','المبلغ شامل الضريبة'))),
         SwitchListTile(contentPadding:EdgeInsets.zero,value:split,onChanged:busy?null:(v)=>setState(()=>split=v),title:Text(tr(c,'Tax split available','تفاصيل الضريبة متاحة'))),
@@ -1690,22 +1690,6 @@ class _ClaimEditorState extends State<_ClaimEditor>{
     ]));
   }
 }
-class _ClaimDetail extends StatelessWidget{
-  const _ClaimDetail({required this.row});
-  final Map<String,dynamic> row;
-  @override
-  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Claim details','تفاصيل المستخلص')+' · '+row['number'].toString()),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-    Text('${_displayMoney(row['gross_value'])} ${row['currency']}',style:Theme.of(c).textTheme.headlineMedium,textDirection:TextDirection.ltr),
-    Text(tr(c,'Including tax','شامل الضريبة')),
-    for(final x in [[tr(c,'Before tax','قبل الضريبة'),_displayMoney(row['net_value'])],[tr(c,'Tax','الضريبة'),_displayMoney(row['tax_value'])],[tr(c,'Claim type','نوع المستخلص'),row['claim_type']],[tr(c,'Status','الحالة'),_claimStatus(c,row['status'])],[tr(c,'Work order','أمر التكليف'),row['po_number']],[tr(c,'Contract','العقد'),row['contract_number']],[tr(c,'Client','العميل'),row['client_name']],[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Date','التاريخ'),row['claim_date']],[tr(c,'Document','المستند'),row['document_name']]])
-      ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(x[0].toString()),subtitle:Text(x[1]?.toString()??'—')),
-    if(row['notes']!=null)Text(row['notes'].toString()),
-    if(row['review_reason']!=null)Text(row['review_reason'].toString()),
-    Text(tr(c,'Item and allowance analysis pending','تحليل البنود والعلاوات لم يُنفذ بعد')),
-  ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
-}
-
-
 class _ClaimWorkflowReference extends StatefulWidget {
   const _ClaimWorkflowReference({required this.api,required this.token,required this.org});
   final ContractsApi api;
@@ -1882,10 +1866,10 @@ class _ClaimActionFormState extends State<_ClaimActionForm>{
       Text(tr(c,'Record actual external approvals only. This does not grant approval authority or mark payment.','سجل الاعتمادات الفعلية فقط. التسجيل لا يمنح صلاحية اعتماد ولا يؤكد الصرف.')),
       if(busy)const LinearProgressIndicator(),
       if(failed)Text(tr(c,'Unable to load choices. Close and retry.','تعذر تحميل الاختيارات. أغلق وأعد المحاولة.')),
-      if(widget.kind=='initialize')DropdownButtonFormField<String>(value:stage,items:[for(final s in stages)DropdownMenuItem(value:s['id'].toString(),child:Text(s['name_ar'].toString()))],onChanged:(v)=>setState(()=>stage=v)),
+      if(widget.kind=='initialize')DropdownButtonFormField<String>(initialValue:stage,items:[for(final s in stages)DropdownMenuItem(value:s['id'].toString(),child:Text(s['name_ar'].toString()))],onChanged:(v)=>setState(()=>stage=v)),
       if(tracking)...[
-        DropdownButtonFormField<String>(value:priority,items:[for(final x in ['normal','important','urgent'])DropdownMenuItem(value:x,child:Text(const {'normal':'عادي','important':'مهم','urgent':'عاجل'}[x]!))],onChanged:(v)=>setState(()=>priority=v!)),
-        DropdownButtonFormField<String>(value:members.any((m)=>m['id']==assignee)?assignee:null,items:[DropdownMenuItem<String>(value:'',child:Text(tr(c,'Unassigned','غير معين'))),for(final m in members)DropdownMenuItem(value:m['id'].toString(),child:Text(m['display_name'].toString()))],onChanged:(v)=>setState(()=>assignee=v==''?null:v)),
+        DropdownButtonFormField<String>(initialValue:priority,items:[for(final x in ['normal','important','urgent'])DropdownMenuItem(value:x,child:Text(const {'normal':'عادي','important':'مهم','urgent':'عاجل'}[x]!))],onChanged:(v)=>setState(()=>priority=v!)),
+        DropdownButtonFormField<String>(key:ValueKey(members.any((m)=>m['id']==assignee)?assignee:null),initialValue:members.any((m)=>m['id']==assignee)?assignee:null,items:[DropdownMenuItem<String>(value:'',child:Text(tr(c,'Unassigned','غير معين'))),for(final m in members)DropdownMenuItem(value:m['id'].toString(),child:Text(m['display_name'].toString()))],onChanged:(v)=>setState(()=>assignee=v==''?null:v)),
         OutlinedButton(onPressed:()=>pickDate(true),child:Text(date(follow)??tr(c,'Next follow-up','المتابعة القادمة'))),
         OutlinedButton(onPressed:()=>pickDate(false),child:Text(date(contact)??tr(c,'Last contact','آخر تواصل'))),
         TextField(controller:requiredAction,maxLength:4000,decoration:InputDecoration(labelText:tr(c,'Required action','الإجراء المطلوب'))),
@@ -1956,7 +1940,7 @@ class _BoqPreviewState extends State<_BoqPreview>{
         if(error!=null)Text(error!,style:TextStyle(color:theme.colorScheme.error)),
         if(sheets.isEmpty&&!busy)TextButton(onPressed:()=>load(false),child:Text(tr(c,'Retry','إعادة المحاولة'))),
         if(sheets.isNotEmpty)...[
-          DropdownButtonFormField<String>(isExpanded:true,value:sheet,decoration:InputDecoration(labelText:tr(c,'Worksheet','ورقة العمل')),items:[for(final x in sheets)DropdownMenuItem(value:x['name'].toString(),child:Text('${x['name']}${x['state']=='visible'?'':' (hidden)'}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState((){sheet=v;data={...data!,'rows':[]};})),
+          DropdownButtonFormField<String>(isExpanded:true,initialValue:sheet,decoration:InputDecoration(labelText:tr(c,'Worksheet','ورقة العمل')),items:[for(final x in sheets)DropdownMenuItem(value:x['name'].toString(),child:Text('${x['name']}${x['state']=='visible'?'':' (hidden)'}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState((){sheet=v;data={...data!,'rows':[]};})),
           const SizedBox(height:8),
           Wrap(spacing:8,runSpacing:8,children:[
             for(final e in cols.entries)SizedBox(width:105,child:TextField(controller:e.value,enabled:!busy,decoration:InputDecoration(labelText:const {'code':'الكود','description':'البيان','unit':'الوحدة','quantity':'الكمية','rate':'السعر','total':'الإجمالي'}[e.key]))),
@@ -2045,7 +2029,7 @@ class _BoqApproveFormState extends State<_BoqApproveForm>{
     }
     final body=<String,Object?>{'source_document_id':widget.source['document_id'],'source_version':widget.source['version'],'source_sha256':widget.source['sha256'],'sheet':widget.source['sheet'],'columns':widget.columns,'items':[
       {'row':widget.row['row'],'code':code.text.trim(),'description':description.text.trim(),'unit':unit.text.trim(),'quantity':optional(quantity),'rate':optional(rate),'rate_basis':basis,
-        'contract_item_id':isPo?parent:null,'tolerance_percent':isPo?optional(tolerance):null,'tolerance_document_id':isPo&&optional(tolerance)!=null?evidence?['id']:null,'reason':reason.text.trim()}
+        'contract_item_id':isPo?parent:null,'tolerance_percent':isPo?optional(tolerance):null,'tolerance_document_id':isPo&&optional(tolerance)!=null?(evidence?['id']):null,'reason':reason.text.trim()}
     ]};
     setState((){busy=true;error=null;});
     try{await widget.api.request(widget.token,widget.org,'boq-items/${widget.kind}/${widget.id}',body:body,post:true);if(mounted)Navigator.pop(context,true);}
@@ -2063,12 +2047,12 @@ class _BoqApproveFormState extends State<_BoqApproveForm>{
     TextFormField(controller:unit,enabled:!busy,maxLength:120,validator:req,onChanged:(_)=>setState(()=>parent=null),decoration:InputDecoration(labelText:tr(c,'Unit','الوحدة'))),
     TextFormField(controller:quantity,enabled:!busy,validator:decimal,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Quantity (blank if unknown)','الكمية (فارغة إن كانت مجهولة)'))),
     TextFormField(controller:rate,enabled:!busy,validator:decimal,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Unit rate (blank if unknown)','سعر الوحدة (فارغ إن كان مجهولًا)'))),
-    DropdownButtonFormField<String>(value:basis,items:[for(final v in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:v,child:Text(_basisLabel(c,v)))],onChanged:busy?null:(v)=>setState(()=>basis=v!),decoration:InputDecoration(labelText:tr(c,'Unit rate basis','الأساس الضريبي لسعر الوحدة'))),
+    DropdownButtonFormField<String>(initialValue:basis,items:[for(final v in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:v,child:Text(_basisLabel(c,v)))],onChanged:busy?null:(v)=>setState(()=>basis=v!),decoration:InputDecoration(labelText:tr(c,'Unit rate basis','الأساس الضريبي لسعر الوحدة'))),
     if(isPo)...[
       const Divider(),
       Text(tr(c,'Link the exact contract code and unit','ربط الكود والوحدة ببند العقد')),
       if(matches.isEmpty)Text(tr(c,'No matching reviewed contract item. Review the contract BOQ first.','لا يوجد بند عقد مراجع مطابق. راجع مقايسة العقد أولًا.')),
-      for(final r in matches)RadioListTile<String>(value:r['id'].toString(),groupValue:parent,onChanged:busy?null:(v)=>setState(()=>parent=v),title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']} · ${_displayMoney(r['quantity'])}')),
+      for(final r in matches)ListTile(enabled:!busy,selected:parent==r['id'].toString(),leading:Icon(parent==r['id'].toString()?Icons.radio_button_checked:Icons.radio_button_unchecked),onTap:busy?null:()=>setState(()=>parent=r['id'].toString()),title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']} · ${_displayMoney(r['quantity'])}')),
       TextFormField(controller:tolerance,enabled:!busy,validator:(v)=>decimal(v,pct:true),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Verified tolerance % (optional)','نسبة السماح المؤيدة % (اختياري)'))),
       OutlinedButton.icon(onPressed:busy?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState(()=>evidence=d);},icon:const Icon(Icons.attach_file),label:Text(evidence?['filename']?.toString()??tr(c,'Tolerance evidence','مستند نسبة السماح'))),
     ],
@@ -2100,7 +2084,7 @@ class _ApprovedBoqListState extends State<_ApprovedBoqList>{
     if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
     if(!busy&&!failed&&rows.isEmpty)Text(tr(c,'No reviewed items yet. Open the workbook preview to review source rows.','لا توجد بنود مراجعة بعد. افتح معاينة المقايسة لمراجعة الصفوف.')),
     if(widget.kind=='work-order')TextButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_CatalogReviewDialog(api:widget.api,token:widget.token,org:widget.org,id:widget.id));if(mounted)await load();},icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Review catalog completeness','مراجعة اكتمال مقايسة التكليف'))),
-    Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(elevation:0,child:ListTile(title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${_displayMoney(r['quantity'])} · ${tr(c,'Rate','السعر')}: ${_displayMoney(r['rate'])}\n${r['source_sheet']} · ${tr(c,'Row','صف')} ${r['source_row']} · ${tr(c,'Version','إصدار')} ${r['source_version']}'));})),
+    Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(elevation:0,child:ListTile(title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${_displayMoney(r['quantity'])} · ${tr(c,'Rate','السعر')}: ${_displayMoney(r['rate'])}\n${r['source_sheet']} · ${tr(c,'Row','صف')} ${r['source_row']} · ${tr(c,'Version','إصدار')} ${r['source_version']}')));})),
     Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=100;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<100?null:(){offset+=100;load();},child:Text(tr(c,'Next','التالي')))]),
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
 }
@@ -2312,7 +2296,7 @@ class _BoqBatchFormState extends State<_BoqBatchForm>{
         for(final r in available)CheckboxListTile(contentPadding:EdgeInsets.zero,value:selected.contains(r['row']),onChanged:busy||uncertain?null:(v)=>setState((){if(v==true&&selected.length<100)selected.add(r['row'] as int);else if(v==false)selected.remove(r['row']);confirmed=false;}),title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${r['quantity']} · ${tr(c,'Rate','السعر')}: ${r['rate']}${isPo?' · ${tr(c,'Contract item','بند العقد')}: ${matches(r).single['code']}':''}${(r['issues'] as List).contains('total_cached_formula')?' · ${tr(c,'Cached total','إجمالي معادلة محفوظ')}':''}')),
         if(blocked.isNotEmpty)ExpansionTile(title:Text(tr(c,'Excluded rows','البنود المستبعدة')),children:[for(final r in blocked)ListTile(title:Text('${r['row']} · ${r['code']}'),subtitle:Text(problem(r)??''))]),
         const Divider(),
-        DropdownButtonFormField<String>(value:basis,decoration:InputDecoration(labelText:tr(c,'Verified unit-rate basis','الأساس الضريبي لسعر الوحدة')),items:[for(final x in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:x,child:Text(_basisLabel(c,x)))],onChanged:busy?null:(v)=>setState((){basis=v!;confirmed=false;})),
+        DropdownButtonFormField<String>(initialValue:basis,decoration:InputDecoration(labelText:tr(c,'Verified unit-rate basis','الأساس الضريبي لسعر الوحدة')),items:[for(final x in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:x,child:Text(_basisLabel(c,x)))],onChanged:busy?null:(v)=>setState((){basis=v!;confirmed=false;})),
         if(isPo)...[
           TextField(controller:tolerance,enabled:!busy&&!uncertain,keyboardType:const TextInputType.numberWithOptions(decimal:true),onChanged:(_)=>setState(()=>confirmed=false),decoration:InputDecoration(labelText:tr(c,'Shared verified tolerance % (optional)','نسبة السماح المشتركة المؤيدة % (اختياري)'))),
           if(tolerance.text.trim().isNotEmpty)OutlinedButton.icon(onPressed:busy||uncertain?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState((){toleranceDoc=d;confirmed=false;});},icon:const Icon(Icons.attach_file),label:Text(toleranceDoc?['filename']?.toString()??tr(c,'Shared tolerance evidence','مستند نسبة السماح المشتركة'))),
@@ -2511,7 +2495,7 @@ class _AllowanceRuleEditorState extends State<_AllowanceRuleEditor>{
   Widget build(BuildContext c)=>PopScope(canPop:!busy,child:AlertDialog(title:Text(tr(c,'Document allowance rule','توثيق قاعدة علاوة')),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
     if(busy)const LinearProgressIndicator(),
     if(error!=null)Text(error!,style:TextStyle(color:Theme.of(c).colorScheme.error)),
-    DropdownButtonFormField<String>(value:kind,items:[for(final k in ['outside_scope','inflation'])DropdownMenuItem(value:k,child:Text(_allowanceName(c,k)))],onChanged:busy?null:(v)=>setState(()=>kind=v!)),
+    DropdownButtonFormField<String>(initialValue:kind,items:[for(final k in ['outside_scope','inflation'])DropdownMenuItem(value:k,child:Text(_allowanceName(c,k)))],onChanged:busy?null:(v)=>setState(()=>kind=v!)),
     TextField(controller:percent,enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Documented percentage','النسبة المؤيدة %'))),
     Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pick(true),child:Text(_allowanceDate(from)??tr(c,'Effective from','سارية من'))),OutlinedButton(onPressed:busy?null:()=>pick(false),child:Text(_allowanceDate(to)??tr(c,'Effective to (optional)','سارية حتى (اختياري)'))),if(to!=null)TextButton(onPressed:busy?null:()=>setState(()=>to=null),child:Text(tr(c,'Clear end','إلغاء النهاية')))]),
     TextField(controller:reference,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Contractual reference','المرجع التعاقدي'))),
@@ -2614,7 +2598,7 @@ class _ClaimAllowanceDialogState extends State<_ClaimAllowanceDialog>{
             const SizedBox(height:12),
             Text(_allowanceName(c,k),style:theme.textTheme.titleMedium),
             if(k=='outside_scope'&&r['scope_assessment']!='outside')Text(tr(c,'Outside-scope assessment not recorded for this PO.','لم يسجل تقييم خارج النطاق لهذا التكليف.')),
-            DropdownButtonFormField<String>(isExpanded:true,value:rules[k]??'',items:[DropdownMenuItem(value:'',child:Text(tr(c,'Not selected','غير مطبقة'))),for(final x in (r['rules'] as List).where((x)=>x['kind']==k))DropdownMenuItem(value:x['id'].toString(),child:Text('${_allowanceLevel(c,x)} · ${x['percent']}% · ${x['reference']}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState(()=>rules[k]=v==''?null:v)),
+            DropdownButtonFormField<String>(isExpanded:true,initialValue:rules[k]??'',items:[DropdownMenuItem(value:'',child:Text(tr(c,'Not selected','غير مطبقة'))),for(final x in (r['rules'] as List).where((x)=>x['kind']==k))DropdownMenuItem(value:x['id'].toString(),child:Text('${_allowanceLevel(c,x)} · ${x['percent']}% · ${x['reference']}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState(()=>rules[k]=v==''?null:v)),
             if(rules[k]!=null)...[
               TextField(controller:bases[k],enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Eligible pre-tax base','أساس الأعمال المستحقة قبل الضريبة'))),
               OutlinedButton(onPressed:busy?null:()=>date(k),child:Text(_allowanceDate(dates[k])??tr(c,'Applicable work date','تاريخ الأعمال الخاضعة'))),
