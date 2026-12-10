@@ -31,8 +31,10 @@ def review_claim(order, claims, body, today):
         alerts.append({"code":code,"severity":severity})
     if order["status"] not in ("issued","completed"):
         add("po_not_issued","high")
-    if body.claim_date>today:
+    if body.claim_date is not None and body.claim_date>today:
         add("future_claim_date","high")
+    if body.number is None or body.claim_date is None or body.gross_value is None:
+        add("claim_identity_incomplete")
     if not body.document_id:
         add("claim_document_missing")
     if body.net_value is None:

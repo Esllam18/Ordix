@@ -187,3 +187,36 @@ def claim_workflow(organization_id: UUID,response: Response,user: User=Depends(c
 @router.get("/claim-types")
 def claim_type_catalog(organization_id: UUID,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
     return run(response,lambda:repo.type_catalog(user.id,str(organization_id)))
+
+
+from .claim_domain import ClaimDraftUpdate, ClaimTrackingInput, ClaimWorkflowAction
+
+
+@router.get("/claim-pipeline")
+def claim_pipeline(organization_id: UUID,response: Response,work_order_id: UUID | None=None,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.pipeline(user.id,str(organization_id),str(work_order_id) if work_order_id else None))
+
+
+@router.get("/claims/{claim_id}")
+def claim_detail(organization_id: UUID,claim_id: UUID,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.claim_detail(user.id,str(organization_id),str(claim_id)))
+
+
+@router.post("/claims/{claim_id}/draft/preview")
+def claim_draft_preview(organization_id: UUID,claim_id: UUID,body: ClaimDraftUpdate,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.preview_draft(user.id,str(organization_id),str(claim_id),body))
+
+
+@router.post("/claims/{claim_id}/draft")
+def claim_draft_update(organization_id: UUID,claim_id: UUID,body: ClaimDraftUpdate,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.update_draft(user.id,str(organization_id),str(claim_id),body))
+
+
+@router.post("/claims/{claim_id}/tracking")
+def claim_tracking(organization_id: UUID,claim_id: UUID,body: ClaimTrackingInput,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.update_tracking(user.id,str(organization_id),str(claim_id),body))
+
+
+@router.post("/claims/{claim_id}/workflow")
+def claim_workflow_action(organization_id: UUID,claim_id: UUID,body: ClaimWorkflowAction,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.workflow_action(user.id,str(organization_id),str(claim_id),body))
