@@ -742,6 +742,9 @@ class _PortfolioBody extends ConsumerStatefulWidget {
 class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
   Map<String,dynamic>? data;
   bool busy=true,failed=false;
+  String severity='all',entity='all';
+  int offset=0;
+  static const pageSize=40;
   ContractsApi get api=>ref.read(contractsApiProvider);
   String get token=>widget.session.token;
   String get org=>widget.workspace.id;
@@ -752,7 +755,7 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
     if(!current)return;
     setState((){busy=true;failed=false;data=null;});
     try{
-      final result=await api.request(token,org,'contract-portfolio') as Map<String,dynamic>;
+      final result=await api.request(token,org,'command-center',query:{'severity':severity,'entity':entity,'offset':'$offset','limit':'$pageSize'}) as Map<String,dynamic>;
       if(current)setState(()=>data=result);
     }catch(e){
       if(current&&e is ContractFailure&&e.status==401){ref.read(sessionProvider.notifier).expire(widget.session);}
@@ -779,77 +782,152 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
     }finally{if(current)setState(()=>busy=false);}
   }
 
+  Future<void> openAlert(Map a)async{
+    if(!current||busy)return;
+    if(a['entity']=='contract'){await openInsight(a['id'] as String);return;}
+    final id=a['id'] as String, code=a['code'].toString();
+    Widget target;
+    if(a['entity']=='work_order'){
+      if(code=='catalog_incomplete'){
+        target=_CatalogReviewDialog(api:api,token:token,org:org,id:id);
+      }else if(code.startsWith('quantity_')){
+        target=_QuantityWorkspace(api:api,token:token,org:org,id:id,isClaim:false);
+      }else{
+        target=_PoDetail(api:api,token:token,org:org,id:id);
+      }
+    }else{
+      if(code=='quantity_review_incomplete'){
+        target=_QuantityWorkspace(api:api,token:token,org:org,id:id,isClaim:true);
+      }else if(code=='allowance_review_stale'){
+        target=_ClaimAllowanceDialog(api:api,token:token,org:org,id:id);
+      }else{
+        target=_ClaimTrackingDetail(api:api,token:token,org:org,id:id);
+      }
+    }
+    await showDialog<void>(context:context,builder:(_)=>target);
+    if(current)await load();
+  }
+
   String alertLabel(BuildContext c,String code){
-    final en={'basis_unknown':'Tax basis not specified','original_unknown':'Original value missing','opening_difference':'Opening balance needs reconciliation','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past its end date','end_soon':'Contract end approaching','po_overrun':'Work-order allocation exceeds contract','po_near_limit':'Work-order allocation near contract limit','po_incomparable':'Work-order amounts not comparable'};
-    final ar={'basis_unknown':'الأساس الضريبي غير محدد','original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد','po_overrun':'قيمة التكليفات تتجاوز العقد','po_near_limit':'اقتراب استنفاد قيمة العقد','po_incomparable':'قيم أوامر التكليف غير قابلة للمقارنة'};
+    final en={'basis_unknown':'Tax basis not specified','original_unknown':'Original value missing','opening_difference':'Opening balance needs reconciliation','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past its end date','end_soon':'Contract end approaching','po_overrun':'Work-order allocation exceeds contract','po_near_limit':'Work-order allocation near contract limit','po_incomparable':'Work-order amounts not comparable','claim_untracked':'Claim workflow stage missing','claim_overdue':'Claim overdue at current stage','follow_up_due':'Claim follow-up due','claim_evidence_missing':'Issued claim lacks linked evidence','allowance_review_stale':'Allowance review needs refreshing','claim_overrun':'Claims exceed work-order value','claim_near_limit':'Claims near work-order value','claim_incomparable':'Claim financial amounts not comparable','po_past_end':'Issued work order past end date','po_end_soon':'Work order end approaching','scope_unreviewed':'Scope assessment missing','catalog_incomplete':'Work-order BOQ completeness unconfirmed','quantity_review_incomplete':'Claim quantity review incomplete','quantity_overrun_known':'Reviewed quantities exceed documented limits','quantity_overrun_partial':'Known quantity difference; claim coverage incomplete','quantity_limit_unknown':'Quantity or tolerance missing'};
+    final ar={'basis_unknown':'الأساس الضريبي غير محدد','original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد','po_overrun':'قيمة التكليفات تتجاوز العقد','po_near_limit':'اقتراب استنفاد قيمة العقد','po_incomparable':'قيم أوامر التكليف غير قابلة للمقارنة','claim_untracked':'مرحلة المستخلص غير محددة','claim_overdue':'مستخلص متأخر في المرحلة الحالية','follow_up_due':'موعد متابعة مستخلص مستحق','claim_evidence_missing':'مستخلص صادر بلا مستند مربوط','allowance_review_stale':'مطابقة العلاوات تحتاج تحديثًا','claim_overrun':'قيمة المستخلصات تتجاوز التكليف','claim_near_limit':'اقتراب استنفاد قيمة التكليف','claim_incomparable':'قيم المستخلصات غير قابلة للمقارنة','po_past_end':'تكليف صادر تجاوز تاريخ النهاية','po_end_soon':'اقتراب نهاية التكليف','scope_unreviewed':'تقييم النطاق غير مسجل','catalog_incomplete':'اكتمال مقايسة التكليف غير مؤكد','quantity_review_incomplete':'مراجعة كميات المستخلص ناقصة','quantity_overrun_known':'الكميات المراجعة تتجاوز الحد الموثق','quantity_overrun_partial':'فرق كمي معروف مع مراجعة مستخلصات ناقصة','quantity_limit_unknown':'الكمية أو نسبة السماح مجهولة'};
     return tr(c,en[code]??'Review required',ar[code]??'يحتاج مراجعة');
   }
 
+  String entityLabel(BuildContext c,String k)=>tr(c,const {'all':'All records','contract':'Contracts','work_order':'Work orders','claim':'Claims'}[k]??k,const {'all':'كل السجلات','contract':'العقود','work_order':'التكليفات','claim':'المستخلصات'}[k]??k);
+  String severityLabel(BuildContext c,String k)=>tr(c,const {'all':'All priorities','high':'High priority','warning':'Warning','review':'Needs review'}[k]??k,const {'all':'كل الأولويات','high':'أولوية عالية','warning':'تنبيه','review':'يحتاج مراجعة'}[k]??k);
+  Widget metricCard(BuildContext c,String label,Object? value,IconData icon,{bool high=false}){
+    final theme=Theme.of(c);
+    return SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Icon(icon,color:high?theme.colorScheme.error:theme.colorScheme.primary),
+      const SizedBox(height:8),Text(value?.toString()??'—',style:theme.textTheme.headlineMedium?.copyWith(color:high?theme.colorScheme.error:theme.colorScheme.primary)),
+      Text(label,style:theme.textTheme.labelMedium),
+    ]));
+  }
+  String evidenceText(BuildContext c,Map a){
+    final e=a['evidence'] as Map;
+    return [
+      a['contract_number'],a['work_order_number'],a['claim_number'],
+      if(e['stage']!=null)e['stage'],
+      if(e['days']!=null)a['code']=='claim_overdue'?tr(c,"Overdue: ${e['days']} days","متأخر ${e['days']} يوم"):tr(c,"Days to end: ${e['days']}","الأيام للنهاية: ${e['days']}"),
+      if(e['amount']!=null)'${_displayMoney(e['amount'])} ${e['currency']??''} · ${_basisLabel(c,e['amount_basis'] as String?)}',
+      if(e['percent']!=null)'${e['percent']}%',
+      if(e['item_count']!=null)tr(c,"Items: ${e['item_count']}","بنود: ${e['item_count']}"),
+      if(e['incomplete_claims']!=null)tr(c,"Incomplete claims: ${e['incomplete_claims']}","مستخلصات ناقصة: ${e['incomplete_claims']}"),
+      if(e['date']!=null)e['date'],
+    ].where((v)=>v!=null).join(' · ');
+  }
   @override
   Widget build(BuildContext c){
-    final theme=Theme.of(c), colors=Theme.of(c).colorScheme;
-    final groups=(data?['groups'] as List?)??[];
-    final alerts=(data?['alerts'] as List?)??[];
-    final counts=(data?['status_counts'] as Map?)??{};
+    final theme=Theme.of(c), colors=theme.colorScheme;
+    final d=data;
+    final alerts=(d?['alerts'] as List?)??[];
+    final pipeline=(d?['pipeline'] as Map?)??{};
+    final counts=(d?['severity_counts'] as Map?)??{};
+    final portfolio=(d?['portfolio'] as Map?)??{};
+    final claimGroups=(d?['claim_metrics']?['groups'] as List?)??[];
+    final poGroups=(portfolio['po_metrics']?['groups'] as List?)??[];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      SignalPageHeading(path:tr(c,'WORKSPACE / COMMERCIAL OVERVIEW','مساحة العمل / نظرة تجارية'),title:tr(c,'Your contracts at a glance','أعمالك تحت السيطرة'),subtitle:widget.workspace.name),
+      SignalPageHeading(path:tr(c,'WORKSPACE / COMMAND CENTER','مساحة العمل / مركز القيادة'),title:tr(c,'Your next decision','قرارك القادم'),subtitle:widget.workspace.name),
       Wrap(spacing:8,runSpacing:8,children:[
-        FilledButton.icon(onPressed:()=>widget.onNavigate(7),icon:const Icon(Icons.assignment_outlined),label:Text(tr(c,'Contracts','العقود'))),
-        OutlinedButton.icon(onPressed:()=>widget.onNavigate(6),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Scopes','النطاقات'))),
+        for(final entry in [(7,Icons.assignment_outlined,tr(c,'Contracts','العقود')),(8,Icons.playlist_add_check,tr(c,'Work orders','أوامر التكليف')),(9,Icons.receipt_long_outlined,tr(c,'Claims','المستخلصات')),(6,Icons.account_tree_outlined,tr(c,'Scopes','النطاقات'))])
+          OutlinedButton.icon(onPressed:()=>widget.onNavigate(entry.$1),icon:Icon(entry.$2),label:Text(entry.$3)),
         IconButton(onPressed:busy?null:load,tooltip:tr(c,'Refresh','تحديث'),icon:const Icon(Icons.refresh)),
       ]),
       const SizedBox(height:16),
       if(busy)const LinearProgressIndicator(),
-      if(failed)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Could not load portfolio. No totals are available.','تعذر تحميل المحفظة. الإجماليات غير متاحة.')),TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة')))])),
-      if(data!=null)...[
+      if(failed)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Could not load command center. No current totals are available.','تعذر تحميل مركز القيادة. لا توجد إجماليات حالية متاحة.')),TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة')))])),
+      if(d!=null)...[
         LayoutBuilder(builder:(c,constraints){
-          final width=constraints.maxWidth<600?constraints.maxWidth:(constraints.maxWidth-12)/2;
+          final n=constraints.maxWidth>=900?4:constraints.maxWidth>=540?2:1;
+          final width=(constraints.maxWidth-12*(n-1))/n;
           return Wrap(spacing:12,runSpacing:12,children:[
-            for(final item in [[tr(c,'All contracts','كل العقود'),data!['contract_count']],[tr(c,'Needs attention','تنبيهات تحتاج انتباهك'),data!['alert_count']]])
-              SizedBox(width:width,child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item[0].toString(),style:theme.textTheme.labelLarge),const SizedBox(height:8),Text(item[1].toString(),style:theme.textTheme.headlineMedium?.copyWith(color:colors.primary))]))),
+            SizedBox(width:width,child:metricCard(c,tr(c,'High priority alerts','تنبيهات عالية الأولوية'),counts['high']??0,Icons.error_outline,high:(counts['high']??0)>0)),
+            SizedBox(width:width,child:metricCard(c,tr(c,'Affected records','سجلات تحتاج تدخل'),d['affected_records'],Icons.fact_check_outlined)),
+            SizedBox(width:width,child:metricCard(c,tr(c,'Overdue claims','مستخلصات متأخرة'),pipeline['overdue'],Icons.schedule,high:(pipeline['overdue']??0)>0)),
+            SizedBox(width:width,child:metricCard(c,tr(c,'Follow-up due','متابعة مستحقة'),pipeline['follow_up_due'],Icons.event_available)),
           ]);
         }),
-        const SizedBox(height:16),
-        if(data!['contract_count']==0)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Start with your first contract','ابدأ بأول عقد'),style:theme.textTheme.titleLarge),const SizedBox(height:8),Text(tr(c,'Add scopes, then record an actual contract to activate insights.','أضف النطاقات ثم سجل عقدًا فعليًا لتفعيل التحليلات.')),TextButton(onPressed:()=>widget.onNavigate(7),child:Text(tr(c,'Open contracts','فتح العقود')))])),
-        if(counts.isNotEmpty)Wrap(spacing:8,runSpacing:4,children:[for(final e in counts.entries)Chip(label:Text('${_statusLabel(c,e.key.toString())} · ${e.value}'))]),
-        const SizedBox(height:16),
-        Text(tr(c,'Comparable contract values','قيم العقود القابلة للمقارنة'),style:theme.textTheme.titleLarge),
-        Text(tr(c,'Active and suspended contracts, separated by currency and tax basis.','العقود السارية والمتوقفة، منفصلة حسب العملة والأساس الضريبي.'),style:theme.textTheme.bodySmall),
-        const SizedBox(height:8),
-        if(groups.isEmpty)Text(tr(c,'No comparable amounts yet.','لا توجد قيم قابلة للمقارنة حتى الآن.')),
-        for(final g in groups)Padding(padding:const EdgeInsets.only(bottom:8),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('${g['currency']} · ${_basisLabel(c,g['amount_basis'] as String?)}',style:theme.textTheme.labelMedium),
-          Text(_displayMoney(g['current_value']),style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
-          Text(tr(c,'${g['count']} contracts','${g['count']} عقود')),
-        ]))),
-        Text(tr(c,'Included: ${data!['included_count']} of ${data!['contract_count']} contracts. Other records are excluded from these totals.','تم احتساب ${data!['included_count']} من ${data!['contract_count']} عقود. باقي السجلات غير داخلة في هذه الإجماليات.'),style:theme.textTheme.bodySmall),
         const SizedBox(height:20),
-        Text(tr(c,'Needs attention','يحتاج انتباهك'),style:theme.textTheme.titleLarge),
-        if(alerts.isEmpty)Text(tr(c,'No alerts in the available checks.','لا توجد تنبيهات في الفحوص المتاحة.')),
+        Text(tr(c,'Act next','أولويات التدخل'),style:theme.textTheme.titleLarge),
+        Text(tr(c,'${d['alert_count']} alerts across ${d['affected_records']} records. One record may need several actions.','${d['alert_count']} تنبيهًا على ${d['affected_records']} سجل. السجل الواحد قد يحتاج أكثر من إجراء.'),style:theme.textTheme.bodySmall),
+        Wrap(spacing:12,runSpacing:8,children:[
+          SizedBox(width:210,child:DropdownButtonFormField<String>(value:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
+          SizedBox(width:210,child:DropdownButtonFormField<String>(value:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
+        ]),
+        if(alerts.isEmpty)SignalPanel(child:Text(tr(c,'No matching alerts in the available checks.','لا توجد تنبيهات مطابقة في الفحوص المتاحة.'))),
         for(final a in alerts)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Card(elevation:0,margin:EdgeInsets.zero,child:ListTile(
-          onTap:busy?null:()=>openInsight(a['contract_id'] as String),
-          leading:Icon(a['severity']=='high'?Icons.error_outline:Icons.warning_amber_rounded,color:a['severity']=='high'?colors.error:colors.tertiary),
+          onTap:busy?null:()=>openAlert(a as Map),
+          leading:Icon(a['severity']=='high'?Icons.error_outline:a['severity']=='warning'?Icons.warning_amber_rounded:Icons.fact_check_outlined,color:a['severity']=='high'?colors.error:a['severity']=='warning'?colors.tertiary:colors.primary),
           title:Text(alertLabel(c,a['code'].toString())),
-          subtitle:Text([a['contract_number'],a['name'],if(a['evidence']['days']!=null)tr(c,'Days to end: ${a['evidence']['days']}','الأيام للنهاية: ${a['evidence']['days']}'),if(a['evidence']['amount']!=null)_displayMoney(a['evidence']['amount'])].where((v)=>v!=null).join(' · ')),
+          subtitle:Text(entityLabel(c,a['entity'].toString())+' · '+evidenceText(c,a as Map)),
           trailing:const Icon(Icons.chevron_right),
         ))),
-        if((data!['alert_count'] as int)>alerts.length)Text(tr(c,'Showing the first ${alerts.length} of ${data!['alert_count']} alerts.','عرض أول ${alerts.length} من ${data!['alert_count']} تنبيهًا.'),style:theme.textTheme.bodySmall),
-        const SizedBox(height:16),
-        if(data!['po_metrics'] is Map)...[
-          Text(tr(c,'Work-order allocation','تخصيص قيمة العقود للتكليفات'),style:theme.textTheme.titleLarge),
-          for(final g in (data!['po_metrics']['groups'] as List)) Padding(padding:const EdgeInsets.only(bottom:8),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('${g['currency']} · ${_basisLabel(c,g['amount_basis'] as String?)}'),
-            Text(tr(c,'Unallocated contract value','صافي القيمة غير المخصصة'),style:theme.textTheme.labelMedium),
-            Text(_displayMoney(g['remaining_value']),style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
-            Text(tr(c,'Issued and completed: ','الصادرة والمكتملة: ')+_displayMoney(g['committed_value'])),
-            Text(tr(c,'Comparable contracts: ${g['count']}','عقود قابلة للمقارنة: ${g['count']}')),
-          ]))),
-          Text(tr(c,'Excluded active/suspended contracts: ${data!['po_metrics']['excluded_contracts']}','العقود السارية والمتوقفة المستبعدة: ${data!['po_metrics']['excluded_contracts']}')),
-          TextButton.icon(onPressed:()=>widget.onNavigate(8),icon:const Icon(Icons.playlist_add_check),label:Text(tr(c,'Open work orders','فتح أوامر التكليف'))),
-        ],
-        SignalPanel(child:Text(tr(c,'Claim and forecast metrics are not available yet.','مؤشرات المستخلصات والتوقعات غير متاحة حتى الآن.'))),
-        const SizedBox(height:8),
-        Text(tr(c,'As of ${data!['as_of']}','بتاريخ ${data!['as_of']}'),style:theme.textTheme.labelSmall),
+        if(offset>0||offset+alerts.length<(d['filtered_count'] as int))Wrap(spacing:8,children:[
+          TextButton(onPressed:busy||offset==0?null:(){offset-=pageSize;load();},child:Text(tr(c,'Previous','السابق'))),
+          TextButton(onPressed:busy||offset+alerts.length>=(d['filtered_count'] as int)?null:(){offset+=pageSize;load();},child:Text(tr(c,'Next','التالي'))),
+          Text(tr(c,"${offset+1}–${offset+alerts.length} / ${d['filtered_count']}","${offset+1}–${offset+alerts.length} / ${d['filtered_count']}")),
+        ]),
+        const SizedBox(height:20),
+        Text(tr(c,'Claim workflow','مسار المستخلصات'),style:theme.textTheme.titleLarge),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,"${d['claim_count']} noncancelled claims","${d['claim_count']} مستخلصًا غير ملغى"),style:theme.textTheme.titleMedium),
+          for(final x in (pipeline['phases'] as List))...[
+            Padding(padding:const EdgeInsets.only(top:10,bottom:4),child:Row(children:[Expanded(child:Text(x['name'].toString())),Text(x['count'].toString())])),
+            LinearProgressIndicator(value:(d['claim_count'] as int)==0?0:(x['count'] as int)/(d['claim_count'] as int)),
+          ],
+          Text(tr(c,"Untracked: ${pipeline['untracked']} · Completed workflow: ${pipeline['finished']}","مرحلة غير محددة: ${pipeline['untracked']} · مسار مكتمل: ${pipeline['finished']}")),
+          Text(tr(c,'Workflow completion does not indicate payment.','اكتمال المسار لا يعني الصرف.'),style:theme.textTheme.bodySmall),
+          TextButton(onPressed:()=>widget.onNavigate(9),child:Text(tr(c,'Open claims','فتح المستخلصات'))),
+        ])),
+        const SizedBox(height:20),
+        Text(tr(c,'Financial position','الموقف المالي'),style:theme.textTheme.titleLarge),
+        Text(tr(c,'Separate currencies and tax bases. These are recorded allocations and claims, not cash collections.','نفصل العملات والأساس الضريبي. هذه قيم تخصيص ومستخلصات مسجلة وليست تحصيلات نقدية.'),style:theme.textTheme.bodySmall),
+        for(final g in poGroups)Padding(padding:const EdgeInsets.only(top:8),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Active/suspended contract allocation','تخصيص العقود السارية والمتوقفة'),style:theme.textTheme.titleMedium),
+          Text('${g['currency']} · ${_basisLabel(c,g['amount_basis'] as String?)}'),
+          Text(tr(c,'Net unallocated contract value','صافي قيمة العقود غير المخصصة')),
+          Text(_displayMoney(g['remaining_value']),style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
+          Text(tr(c,'Current contract value: ','قيمة العقود الحالية: ')+_displayMoney(g['contract_value'])),
+          Text(tr(c,'Issued/completed PO value: ','قيمة التكليفات الصادرة والمكتملة: ')+_displayMoney(g['committed_value'])),
+        ]))),
+        if(poGroups.isEmpty)Text(tr(c,'No comparable contract allocation values.','لا توجد قيم تخصيص عقود قابلة للمقارنة.')),
+        Text(tr(c,"Excluded active/suspended contracts: ${portfolio['po_metrics']?['excluded_contracts']??'—'}","العقود السارية والمتوقفة المستبعدة: ${portfolio['po_metrics']?['excluded_contracts']??'—'}")),
+        for(final g in claimGroups)Padding(padding:const EdgeInsets.only(top:8),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Issued/completed PO claim consumption','استهلاك التكليفات الصادرة والمكتملة'),style:theme.textTheme.titleMedium),
+          Text('${g['currency']} · ${_basisLabel(c,g['amount_basis'] as String?)}'),
+          Text(tr(c,'Net remaining PO value','صافي قيمة التكليفات المتبقية')),
+          Text(_displayMoney(g['remaining_value']),style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
+          Text(tr(c,'PO value: ','قيمة التكليفات: ')+_displayMoney(g['order_value'])),
+          Text(tr(c,'Issued/approved claims: ','المستخلصات الصادرة والمعتمدة: ')+_displayMoney(g['claim_value'])),
+          Text(tr(c,"Comparable work orders: ${g['order_count']}","تكليفات قابلة للمقارنة: ${g['order_count']}")),
+        ]))),
+        if(claimGroups.isEmpty)Text(tr(c,'No comparable PO claim values.','لا توجد قيم مستخلصات قابلة للمقارنة.')),
+        Text(tr(c,"Incomparable work orders excluded: ${d['claim_metrics']['excluded_orders']}","تكليفات مستبعدة لعدم إمكانية المقارنة: ${d['claim_metrics']['excluded_orders']}")),
+        const SizedBox(height:12),
+        Text(tr(c,"Contracts: ${d['contract_count']} · Work orders: ${d['work_order_count']} · Claims: ${d['claim_count']}","العقود: ${d['contract_count']} · التكليفات: ${d['work_order_count']} · المستخلصات: ${d['claim_count']}")),
+        Text(tr(c,'Forecast not available; no predicted values are assumed.','التوقعات غير متاحة؛ لا نفترض قيمًا مستقبلية.'),style:theme.textTheme.bodySmall),
+        Text(tr(c,"As of ${d['as_of']}","وقت تحديث البيانات: ${d['as_of']}"),style:theme.textTheme.labelSmall),
       ],
     ]);
   }
