@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ordix_design_system/ordix_design_system.dart';
 
@@ -165,16 +166,21 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     setState(() { busy = true; error = null; });
     try {
       final bytes = await ref.read(documentsRepositoryProvider)
-        .download(widget.session.token, widget.workspace.id, record);
+        .preview(widget.session.token, widget.workspace.id, record);
       if (!current) return;
-      await showDialog<void>(context: context, builder: (context) => AlertDialog(
+      final image = MemoryImage(bytes);
+      try {
+        await showDialog<void>(context: context, builder: (context) => AlertDialog(
         title: Text(record.name),
-        content: SizedBox(width: 640, height: 420, child: InteractiveViewer(
-          child: Image.memory(bytes, fit: BoxFit.contain, cacheWidth: 1600,
+        content: SizedBox(width: math.min(640.0, MediaQuery.sizeOf(context).width * .7), height: math.min(420.0, MediaQuery.sizeOf(context).height * .45), child: InteractiveViewer(
+          child: Image(image: image, fit: BoxFit.contain,
             errorBuilder: (context, error, stack) => Center(child: Text(Copy.documentFailed.of(context)))),
         )),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.closePreview.of(context)))],
-      ));
+        ));
+      } finally {
+        await image.evict();
+      }
     } catch (value) {
       failure(value);
     } finally {
@@ -291,7 +297,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     final action = Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(tooltip: Copy.downloadDocument.of(context),
         onPressed: busy ? null : () => download(record), icon: const Icon(Icons.download_outlined)),
-      PopupMenuButton<String>(enabled: !busy, onSelected: (value) {
+      PopupMenuButton<String>(key: ValueKey('document-menu-${record.id}'), enabled: !busy, onSelected: (value) {
         if (value == 'preview') { preview(record); } else { changeArchive(record); }
       }, itemBuilder: (context) => [
         if (record.mediaType.startsWith('image/'))

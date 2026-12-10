@@ -14,6 +14,7 @@ from .application import DocumentService
 from .domain import MAX_BYTES, DocumentDenied, DocumentMissing, DocumentInvalid
 from .repository import SqlDocumentsRepository
 from .storage import LocalStorage
+from .preview import image_preview
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["documents"])
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -94,3 +95,11 @@ def set_archived(organization_id: UUID, document_id: UUID, body: ArchiveRequest,
                  svc: DocumentService = Depends(service)):
     response.headers.update(HEADERS)
     return execute(lambda: svc.set_archived(user.id, str(organization_id), str(document_id), body.archived))
+
+@router.get("/{document_id}/preview")
+def preview(organization_id: UUID, document_id: UUID,
+            user: User = Depends(current_user), svc: DocumentService = Depends(service)):
+    def generate():
+        doc, data = svc.download(user.id, str(organization_id), str(document_id))
+        return image_preview(data, doc.media_type)
+    return Response(execute(generate), media_type="image/jpeg", headers=HEADERS)

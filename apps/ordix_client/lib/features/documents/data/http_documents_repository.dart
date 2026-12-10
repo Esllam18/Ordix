@@ -64,6 +64,12 @@ class HttpDocumentsRepository implements DocumentsRepository {
   }
 
   @override
+  Future<Uint8List> preview(String token, String org, DocumentRecord document) async {
+    final response = await _request('GET', _uri(org, '/${Uri.encodeComponent(document.id)}/preview'), token);
+    return response.bodyBytes;
+  }
+
+  @override
   Future<Uint8List> download(String token, String org, DocumentRecord document) async {
     final response = await _request('GET',
       _uri(org, '/${Uri.encodeComponent(document.id)}/content'), token);

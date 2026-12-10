@@ -40,6 +40,9 @@ class FakeDocuments implements DocumentsRepository {
   }
 
   @override
+  Future<Uint8List> preview(String token, String org, DocumentRecord document) async => Uint8List(0);
+
+  @override
   Future<Uint8List> download(String token, String org, DocumentRecord document) async =>
       Uint8List.fromList([1, 2, 3]);
 }
@@ -98,5 +101,39 @@ void main() {
     await openDocuments(tester, repo, FakePicker(), 'member', 390);
     expect(repo.reads, 0);
     expect(find.text('Document access is currently limited to the owner.'), findsOneWidget);
+  });
+
+  testWidgets('search archive and restore use the repository', (tester) async {
+    final repo = FakeDocuments();
+    repo.records.add(DocumentRecord(id: 'test', name: 'sample.pdf', mediaType: 'application/pdf',
+      size: 3, createdAt: DateTime.utc(2026, 1, 1)));
+    await openDocuments(tester, repo, FakePicker(), 'owner', 1366);
+    await tester.enterText(find.byType(TextField), 'absent');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Search'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching documents'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('document-menu-test'));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archive file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(repo.records.single.archived, isTrue);
+    expect(find.text('sample.pdf'), findsNothing);
+    await tester.tap(find.text('Archived'));
+    await tester.pumpAndSettle();
+    expect(find.text('sample.pdf'), findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(repo.records.single.archived, isFalse);
+    expect(tester.takeException(), isNull);
   });
 }

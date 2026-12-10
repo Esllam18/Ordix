@@ -22,5 +22,6 @@ abstract interface class DocumentsRepository {
   Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest'});
   Future<void> setArchived(String token, String org, String id, bool archived);
   Future<void> upload(String token, String org, String name, Uint8List bytes);
+  Future<Uint8List> preview(String token, String org, DocumentRecord document);
   Future<Uint8List> download(String token, String org, DocumentRecord document);
 }
