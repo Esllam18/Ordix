@@ -637,6 +637,7 @@ class _ContractDetailState extends State<_ContractDetail> {
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??tr(c,'Not recorded','غير مسجل'))),
         if(row['boq_document_id']!=null)TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_BoqPreview(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.table_chart_outlined),label:Text(tr(c,'Preview rate-sheet items','معاينة بنود المقايسة'))),
         TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ApprovedBoqList(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Reviewed items','البنود المراجعة'))),
+        TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ContractQuantityAllocation(api:widget.api,token:widget.token,org:widget.org,id:widget.id)),icon:const Icon(Icons.analytics_outlined),label:Text(tr(c,'Contract quantity allocation','مقارنة كميات العقد والتكليفات'))),
         if(row['description']?.toString().isNotEmpty??false)Text(row['description'].toString()),
         const Divider(),
         Row(children:[Expanded(child:Text(tr(c,'Approved adjustments','تعديلات القيمة المعتمدة'),style:theme.textTheme.titleMedium)),OutlinedButton.icon(onPressed:busy||row['amount_basis']=='unknown'||['completed','cancelled'].contains(row['status'])?null:addAdjustment,icon:const Icon(Icons.add),label:Text(tr(c,'Add','إضافة')))]),
@@ -1837,6 +1838,12 @@ class _BoqPreviewState extends State<_BoqPreview>{
     }catch(_){if(mounted)setState(()=>error=tr(context,'Preview unavailable. Check file, selected range and try again.','المعاينة غير متاحة. راجع الملف والنطاق وحاول مرة أخرى.'));}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  Future<void> approveBatch()async{
+    final source=data, mapping=reviewedColumns;
+    if(source==null||mapping==null)return;
+    final saved=await showDialog<bool>(context:context,barrierDismissible:false,builder:(_)=>_BoqBatchForm(api:widget.api,token:widget.token,org:widget.org,kind:widget.kind,id:widget.id,source:source,columns:mapping));
+    if(mounted&&saved==true)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Batch recorded','تم حفظ الدفعة'))));
+  }
   Future<void> approveRow(Map<String,dynamic> r)async{
     final source=data;
     final mapping=reviewedColumns;
@@ -1872,6 +1879,7 @@ class _BoqPreviewState extends State<_BoqPreview>{
         if(rows.isNotEmpty)...[
           const SizedBox(height:12),
           Text(tr(c,'Candidate items: ${rows.where((r)=>r['candidate']==true).length} / ${rows.length} rows','بنود مرشحة: ${rows.where((r)=>r['candidate']==true).length} من ${rows.length} صف'),style:theme.textTheme.titleMedium),
+          FilledButton.icon(onPressed:busy||reviewedColumns==null?null:approveBatch,icon:const Icon(Icons.playlist_add_check),label:Text(tr(c,'Review and record selected rows together','مراجعة واعتماد مجموعة بنود دفعة واحدة'))),
           for(final r in rows)Card(elevation:0,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('${tr(c,'Row','صف')} ${r['row']} · ${r['code']??'—'} · ${r['candidate']==true?tr(c,'Candidate','بند مرشح'):tr(c,'Review / heading','مراجعة / عنوان')}',style:theme.textTheme.titleSmall),
             Text(r['description']?.toString()??'—',maxLines:4,overflow:TextOverflow.ellipsis),
@@ -2001,6 +2009,7 @@ class _ApprovedBoqListState extends State<_ApprovedBoqList>{
     if(busy)const LinearProgressIndicator(),
     if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
     if(!busy&&!failed&&rows.isEmpty)Text(tr(c,'No reviewed items yet. Open the workbook preview to review source rows.','لا توجد بنود مراجعة بعد. افتح معاينة المقايسة لمراجعة الصفوف.')),
+    if(widget.kind=='work-order')TextButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_CatalogReviewDialog(api:widget.api,token:widget.token,org:widget.org,id:widget.id));if(mounted)await load();},icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Review catalog completeness','مراجعة اكتمال مقايسة التكليف'))),
     Expanded(child:ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(elevation:0,child:ListTile(title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${_displayMoney(r['quantity'])} · ${tr(c,'Rate','السعر')}: ${_displayMoney(r['rate'])}\n${r['source_sheet']} · ${tr(c,'Row','صف')} ${r['source_row']} · ${tr(c,'Version','إصدار')} ${r['source_version']}'));})),
     Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=100;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<100?null:(){offset+=100;load();},child:Text(tr(c,'Next','التالي')))]),
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
@@ -2120,5 +2129,210 @@ class _QuantityWorkspaceState extends State<_QuantityWorkspace>{
         Text(tr(c,'Exposure is an analytical value, not an automatic deduction, approval or payment.','قيمة التجاوز مؤشر تحليلي وليست خصمًا أو اعتمادًا أو صرفًا تلقائيًا.'),style:theme.textTheme.bodySmall),
       ])),
     ]))));
+  }
+}
+
+
+class _BoqBatchForm extends StatefulWidget {
+  const _BoqBatchForm({required this.api,required this.token,required this.org,required this.kind,required this.id,required this.source,required this.columns});
+  final ContractsApi api;
+  final String token,org,kind,id;
+  final Map<String,dynamic> source;
+  final Map<String,String> columns;
+  @override
+  State<_BoqBatchForm> createState()=>_BoqBatchFormState();
+}
+class _BoqBatchFormState extends State<_BoqBatchForm>{
+  final reason=TextEditingController();
+  final selected=<int>{};
+  List<Map<String,dynamic>> existing=[],parents=[];
+  bool busy=true,failed=false,uncertain=false,confirmed=false;
+  String basis='unknown';
+  String? error;
+  bool get isPo=>widget.kind=='work-order';
+  List<Map<String,dynamic>> get rows=>(widget.source['rows'] as List).map((r)=>Map<String,dynamic>.from(r as Map)).toList();
+  String norm(Object? v)=>v.toString().trim().replaceAllMapped(RegExp('[٠-٩۰-۹]'),(m){final n=m[0]!.codeUnitAt(0);return (n>=0x6f0?n-0x6f0:n-0x660).toString();}).toLowerCase();
+  List<Map<String,dynamic>> matches(Map<String,dynamic> r)=>parents.where((p)=>norm(p['code'])==norm(r['code'])&&p['unit'].toString().trim()==r['unit'].toString().trim()).toList();
+  String? problem(Map<String,dynamic> r){
+    if(r['candidate']!=true)return 'عنوان أو صف غير مرشح';
+    if(r['quantity']==null||r['rate']==null||r['description_truncated']==true||r['code'].toString().trim().length>160||r['unit'].toString().trim().length>120)return 'بيانات تحتاج مراجعة فردية';
+    if((r['issues'] as List).any((x)=>x!='total_cached_formula'))return 'تنبيه يحتاج مراجعة فردية';
+    if(existing.any((x)=>norm(x['code'])==norm(r['code'])||(x['source_document_id']==widget.source['document_id']&&x['source_version']==widget.source['version']&&x['source_sheet']==widget.source['sheet']&&x['source_row']==r['row'])))return 'بند مسجل بالفعل أو كود مكرر';
+    if(rows.where((x)=>x['candidate']==true&&norm(x['code'])==norm(r['code'])).length!=1)return 'كود متكرر في المعاينة';
+    if(isPo&&matches(r).length!=1)return 'لا يوجد ربط وحيد مطابق بالعقد';
+    return null;
+  }
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){reason.dispose();super.dispose();}
+  Future<List<Map<String,dynamic>>> all(String path)async{
+    final result=<Map<String,dynamic>>[];
+    for(var offset=0;offset<2000;offset+=100){
+      final page=await widget.api.list(widget.token,widget.org,path,query:{'offset':'$offset','limit':'100'});
+      if(!mounted)return [];
+      result.addAll(page);
+      if(page.length<100)break;
+    }
+    return result;
+  }
+  Future<void> load()async{
+    setState((){busy=true;failed=false;selected.clear();});
+    try{
+      final saved=await all('boq-items/${widget.kind}/${widget.id}');
+      final parentRows=isPo?await all('work-orders/${widget.id}/contract-items'):<Map<String,dynamic>>[];
+      if(mounted)setState((){existing=saved;parents=parentRows;});
+    }catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> save()async{
+    if(busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty)return;
+    final chosen=rows.where((r)=>selected.contains(r['row'])).toList();
+    if(chosen.any((r)=>problem(r)!=null))return;
+    final items=[for(final r in chosen)<String,Object?>{
+      'row':r['row'],'code':r['code'].toString().trim(),'description':r['description'].toString().trim(),'unit':r['unit'].toString().trim(),
+      'quantity':r['quantity'],'rate':r['rate'],'rate_basis':basis,'contract_item_id':isPo?matches(r).single['id']:null,
+      'reason':reason.text.trim()
+    }];
+    final body=<String,Object?>{'source_document_id':widget.source['document_id'],'source_version':widget.source['version'],'source_sha256':widget.source['sha256'],'sheet':widget.source['sheet'],'columns':widget.columns,'items':items};
+    setState((){busy=true;error=null;});
+    try{await widget.api.request(widget.token,widget.org,'boq-items/${widget.kind}/${widget.id}',body:body,post:true);if(mounted)Navigator.pop(context,true);}
+    catch(e){if(mounted)setState((){uncertain=!(e is ContractFailure&&[401,404,409,422].contains(e.status));error=uncertain?tr(context,'Save uncertain. Close and inspect reviewed items.','الحفظ غير مؤكد. أغلق وراجع البنود المحفوظة.'):tr(context,'Batch rejected. No partial approval. Refresh the saved items.','رُفضت الدفعة دون اعتماد جزئي. حدّث البنود المحفوظة.');});}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c){
+    final available=busy||failed? <Map<String,dynamic>>[]:rows.where((r)=>problem(r)==null).toList();
+    final blocked=busy||failed? <Map<String,dynamic>>[]:rows.where((r)=>r['candidate']==true&&problem(r)!=null).toList();
+    return PopScope(canPop:!busy,child:Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:850,maxHeight:800),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Batch item review','مراجعة البنود الجماعية'),style:Theme.of(c).textTheme.titleLarge)),IconButton(onPressed:busy?null:()=>Navigator.pop(c,false),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry loading saved items','إعادة تحميل البنود'))),
+      if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:Theme.of(c).colorScheme.error))),
+      Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text('${widget.source['filename']} · ${widget.source['sheet']}'),
+        Text(tr(c,'Select up to 100 verified rows. Formula-cache totals need source confirmation. Other flagged rows remain for individual review.','اختر حتى 100 بند تم التحقق منها. إجماليات المعادلات المحفوظة تحتاج مراجعة المصدر، والبنود ذات التنبيهات الأخرى تُراجع فرادى.')),
+        if(isPo)Text(tr(c,'Matched by exact normalized code and unit. No tolerance is assumed in bulk review.','الربط بالكود المطابق والوحدة. لا تُفترض نسبة سماح في المراجعة الجماعية.')),
+        Wrap(spacing:8,children:[TextButton(onPressed:busy||failed||uncertain?null:()=>setState((){selected..clear()..addAll(available.take(100).map((r)=>r['row'] as int));confirmed=false;}),child:Text(tr(c,'Select first 100 eligible','تحديد أول 100 بند مؤهل'))),TextButton(onPressed:busy?null:()=>setState((){selected.clear();confirmed=false;}),child:Text(tr(c,'Clear selection','إلغاء التحديد')))]),
+        Text(tr(c,'Selected: ${selected.length} / 100 · Needs individual review: ${blocked.length}','المحدد: ${selected.length} / 100 · يحتاج مراجعة فردية: ${blocked.length}')),
+        for(final r in available)CheckboxListTile(contentPadding:EdgeInsets.zero,value:selected.contains(r['row']),onChanged:busy||uncertain?null:(v)=>setState((){if(v==true&&selected.length<100)selected.add(r['row'] as int);else if(v==false)selected.remove(r['row']);confirmed=false;}),title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${r['quantity']} · ${tr(c,'Rate','السعر')}: ${r['rate']}${isPo?' · ${tr(c,'Contract item','بند العقد')}: ${matches(r).single['code']}':''}${(r['issues'] as List).contains('total_cached_formula')?' · ${tr(c,'Cached total','إجمالي معادلة محفوظ')}':''}')),
+        if(blocked.isNotEmpty)ExpansionTile(title:Text(tr(c,'Excluded rows','البنود المستبعدة')),children:[for(final r in blocked)ListTile(title:Text('${r['row']} · ${r['code']}'),subtitle:Text(problem(r)??''))]),
+        const Divider(),
+        DropdownButtonFormField<String>(value:basis,decoration:InputDecoration(labelText:tr(c,'Verified unit-rate basis','الأساس الضريبي لسعر الوحدة')),items:[for(final x in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:x,child:Text(_basisLabel(c,x)))],onChanged:busy?null:(v)=>setState((){basis=v!;confirmed=false;})),
+        TextField(controller:reason,enabled:!busy&&!uncertain,maxLength:4000,maxLines:2,onChanged:(_)=>setState(()=>confirmed=false),decoration:InputDecoration(labelText:tr(c,'Review reference and reason','مرجع وسبب المراجعة'))),
+        CheckboxListTile(value:confirmed,onChanged:busy||uncertain?null:(v)=>setState(()=>confirmed=v??false),title:Text(tr(c,'I checked the selected source rows, quantities, rates and links against the actual BOQ.','راجعت الصفوف المحددة وكمياتها وأسعارها وربطها مع المقايسة الفعلية.'))),
+        FilledButton(onPressed:busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty?null:save,child:Text(tr(c,'Record ${selected.length} reviewed items','حفظ ${selected.length} بندًا مراجعًا'))),
+      ])),
+    ]))));
+  }
+}
+
+class _CatalogReviewDialog extends StatefulWidget{
+  const _CatalogReviewDialog({required this.api,required this.token,required this.org,required this.id});
+  final ContractsApi api;
+  final String token,org,id;
+  @override
+  State<_CatalogReviewDialog> createState()=>_CatalogReviewDialogState();
+}
+class _CatalogReviewDialogState extends State<_CatalogReviewDialog>{
+  final reason=TextEditingController();
+  Map<String,dynamic>? data,doc;
+  bool busy=true,confirmed=false;
+  String? error;
+  String get path=>'work-orders/${widget.id}/boq-catalog';
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){reason.dispose();super.dispose();}
+  Future<void> load()async{
+    setState((){busy=true;error=null;data=null;confirmed=false;});
+    try{final r=await widget.api.request(widget.token,widget.org,path) as Map<String,dynamic>;if(mounted)setState(()=>data=r);}
+    catch(_){if(mounted)setState(()=>error=tr(context,'Unable to load review','تعذر تحميل المراجعة'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> save()async{
+    if(data==null||doc==null||!confirmed||reason.text.trim().isEmpty)return;
+    setState(()=>busy=true);
+    try{final r=await widget.api.request(widget.token,widget.org,path,body:{'fingerprint':data!['fingerprint'],'document_id':doc!['id'],'reason':reason.text.trim()},post:true) as Map<String,dynamic>;if(mounted)setState((){data=r;confirmed=false;error=null;});}
+    catch(_){if(mounted){await load();if(mounted)setState(()=>error=tr(context,'Review not confirmed. Check current catalog before retrying.','لم يتأكد التسجيل. راجع المقايسة الحالية قبل المحاولة.'));}}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c)=>PopScope(canPop:!busy,child:AlertDialog(title:Text(tr(c,'PO catalog completeness','اكتمال مقايسة التكليف')),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+    if(busy)const LinearProgressIndicator(),
+    if(error!=null)Text(error!),
+    if(data==null)TextButton(onPressed:busy?null:load,child:Text(tr(c,'Refresh','تحديث'))),
+    if(data!=null)...[
+      Text(data!['complete']==true?tr(c,'Complete catalog review recorded','تم تسجيل مراجعة اكتمال المقايسة'):tr(c,'Catalog not certified complete','لم يتم تأكيد اكتمال المقايسة')),
+      Text(tr(c,'Reviewed items: ${data!['item_count']} · Unknown quantities: ${data!['unknown_quantity_count']}','البنود المراجعة: ${data!['item_count']} · كميات مجهولة: ${data!['unknown_quantity_count']}')),
+      if(data!['latest_review']!=null)Text(tr(c,'Last review: ${data!['latest_review']['created_at']}','آخر مراجعة: ${data!['latest_review']['created_at']}')),
+      Text(tr(c,'Confirm only after reviewing the entire official PO BOQ. A new item invalidates this review.','أكد فقط بعد مراجعة جميع بنود مقايسة التكليف الرسمية. إضافة بند جديد تُبطل تأكيد الاكتمال.')),
+      if(data!['complete']!=true)...[
+        OutlinedButton.icon(onPressed:busy?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState(()=>doc=d);},icon:const Icon(Icons.attach_file),label:Text(doc?['filename']?.toString()??tr(c,'Complete BOQ evidence','مستند اكتمال المقايسة'))),
+        TextField(controller:reason,enabled:!busy,maxLength:4000,maxLines:2,onChanged:(_)=>setState(()=>confirmed=false),decoration:InputDecoration(labelText:tr(c,'Review reference','مرجع المراجعة'))),
+        CheckboxListTile(value:confirmed,onChanged:busy?null:(v)=>setState(()=>confirmed=v??false),title:Text(tr(c,'All authorized PO items are recorded with known quantities.','كل البنود المعتمدة للتكليف مسجلة بكميات معروفة.'))),
+        FilledButton(onPressed:busy||!confirmed||doc==null||reason.text.trim().isEmpty||data!['item_count']==0||data!['unknown_quantity_count']!=0?null:save,child:Text(tr(c,'Confirm catalog review','تأكيد مراجعة الاكتمال'))),
+      ],
+    ],
+  ]))),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]));
+}
+
+class _ContractQuantityAllocation extends StatefulWidget{
+  const _ContractQuantityAllocation({required this.api,required this.token,required this.org,required this.id});
+  final ContractsApi api;
+  final String token,org,id;
+  @override
+  State<_ContractQuantityAllocation> createState()=>_ContractQuantityAllocationState();
+}
+class _ContractQuantityAllocationState extends State<_ContractQuantityAllocation>{
+  Map<String,dynamic>? data;
+  final search=TextEditingController();
+  bool busy=true,failed=false,issuesOnly=false;
+  int page=0;
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){search.dispose();super.dispose();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;data=null;page=0;});
+    try{final r=await widget.api.request(widget.token,widget.org,'contracts/${widget.id}/quantity-allocation') as Map<String,dynamic>;if(mounted)setState(()=>data=r);}
+    catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  bool excess(dynamic r)=>(double.tryParse(r['minimum_excess']?.toString()??'')??0)>0;
+  bool issue(dynamic r)=>excess(r)||r['rate_difference_count']>0||r['allocation_complete']!=true||r['contract_quantity']==null;
+  @override
+  Widget build(BuildContext c){
+    final theme=Theme.of(c), all=(data?['items'] as List?)??[];
+    final q=search.text.trim().toLowerCase();
+    final filtered=all.where((r)=>'${r['code']} ${r['description']}'.toLowerCase().contains(q)&&(!issuesOnly||issue(r))).toList();
+    return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:900,maxHeight:820),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Contract quantity allocation','توزيع كميات العقد'),style:theme.textTheme.titleLarge)),IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
+      Expanded(child:data==null?const SizedBox():ListView(padding:const EdgeInsets.all(16),children:[
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Known allocation differences: ${all.where(excess).length}','بنود بها فرق كمي معروف: ${all.where(excess).length}'),style:theme.textTheme.headlineSmall),
+          Text(tr(c,'Committed POs: ${data!['committed_order_count']} · Incomplete catalogs: ${data!['incomplete_order_count']}','التكليفات الصادرة والمكتملة: ${data!['committed_order_count']} · مقايسات غير مؤكدة الاكتمال: ${data!['incomplete_order_count']}')),
+          Text(tr(c,'Draft POs excluded: ${data!['draft_order_count']}','مسودات مستبعدة: ${data!['draft_order_count']}')),
+          Text(tr(c,'No final remaining quantity while any committed PO catalog is incomplete. Contract catalog coverage is not certified.','لا يوجد متبقٍ نهائي ما دامت مقايسة تكليف محتسب غير مؤكدة الاكتمال. اكتمال بنود العقد نفسه غير مؤكد.')),
+          if((data!['incomplete_orders'] as List).isNotEmpty)ExpansionTile(title:Text(tr(c,'Orders needing catalog review','تكليفات تحتاج مراجعة المقايسة')),children:[for(final x in data!['incomplete_orders'] as List)ListTile(title:Text(x['number'].toString()),onTap:()async{await showDialog<void>(context:c,builder:(_)=>_CatalogReviewDialog(api:widget.api,token:widget.token,org:widget.org,id:x['id'] as String));if(mounted)await load();})]),
+        ])),
+        const SizedBox(height:12),
+        TextField(controller:search,onChanged:(_)=>setState(()=>page=0),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Search item','ابحث عن بند'))),
+        SwitchListTile(value:issuesOnly,onChanged:(v)=>setState((){issuesOnly=v;page=0;}),title:Text(tr(c,'Show review issues only','عرض البنود التي تحتاج مراجعة فقط'))),
+        if(filtered.isEmpty)Text(tr(c,'No matching reviewed contract items','لا توجد بنود عقد مراجعة مطابقة')),
+        for(final r in filtered.skip(page*40).take(40))Card(elevation:0,child:ExpansionTile(
+          title:Text('${r['code']} · ${r['unit']}'),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(r['description'].toString(),maxLines:2,overflow:TextOverflow.ellipsis),
+            Text(tr(c,'Contract quantity: ${r['contract_quantity']??'—'} · Known allocated: ${r['known_allocated']}','كمية العقد: ${r['contract_quantity']??'—'} · الموزع المعروف: ${r['known_allocated']}')),
+            if(r['remaining_quantity']!=null)Text(tr(c,'Remaining: ${r['remaining_quantity']}','المتبقي: ${r['remaining_quantity']}'))else Text(tr(c,'Final balance unavailable','المتبقي النهائي غير متاح')),
+            if(excess(r))Text(tr(c,'Minimum known difference above contract: ${r['minimum_excess']}','أقل فرق معروف أعلى من كمية العقد: ${r['minimum_excess']}'),style:TextStyle(color:theme.colorScheme.error)),
+            if(r['rate_difference_count']>0)Text(tr(c,'Comparable rate differences: ${r['rate_difference_count']}','اختلافات سعر قابلة للمقارنة: ${r['rate_difference_count']}')),
+          ]),children:[for(final o in r['orders'] as List)ListTile(title:Text(tr(c,'PO ${o['number']}','تكليف ${o['number']}')),subtitle:Text(tr(c,'Quantity: ${o['quantity']??'—'} ${o['unit']} · Rate: ${o['rate']??'—'}','الكمية: ${o['quantity']??'—'} ${o['unit']} · السعر: ${o['rate']??'—'}')))])),
+        if(filtered.length>40)Wrap(children:[TextButton(onPressed:page==0?null:()=>setState(()=>page--),child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:(page+1)*40>=filtered.length?null:()=>setState(()=>page++),child:Text(tr(c,'Next','التالي')))]),
+        Text(tr(c,'This is contract-to-PO quantity comparison, not claim overrun or legal entitlement.','هذه مقارنة كميات العقد بالتكليفات، وليست تجاوز مستخلص أو استحقاقًا تعاقديًا.'),style:theme.textTheme.bodySmall),
+      ])),
+    ])));
   }
 }
