@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.ordix" "\0"
-            VALUE "FileDescription", "ordix_client" "\0"
+            VALUE "FileDescription", "ORDIX" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "ordix_client" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.ordix. All rights reserved." "\0"
             VALUE "OriginalFilename", "ordix_client.exe" "\0"
-            VALUE "ProductName", "ordix_client" "\0"
+            VALUE "ProductName", "ORDIX" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

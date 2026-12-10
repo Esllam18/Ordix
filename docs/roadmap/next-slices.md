@@ -1,0 +1,20 @@
+# ORDIX — current checkpoint and next slices
+
+Working branch: foundation/bootstrap. Brand and local-web Google access code are committed, not yet locally validated. Existing developer device provides the quality gates; no hosted CI. No credentials or real company data in the public repository.
+
+## Gate A — access and visual QA
+- Install new Python dependencies, apply migration 0003, configure ignored local OAuth credentials per docs/google-login.md.
+- Run local check.ps1; verify password and Google login, logout, denied/canceled flow, Arabic/English, dark/light and browser resizing.
+- Native Windows/Android build, app icons, Google branding review and font choice remain pending. The selected ORDIX mark is integrated in Flutter and web/Android/Windows icon resources.
+- Before releasing externally: secure deployment transport, throttling, session expiry/restore and provider configuration, explicit account-linking and provisioning policy.
+
+## Gate B — identity and organizations
+Implement authenticated user profile and session lifecycle, organization membership with invitation or operator provisioning, explicit tenant selection and role permissions. No privileges from Google email or account creation. Test tenant isolation, denied operations, disabled user, expired/revoked sessions, and wrong tenant. Both Flutter and backend in each slice.
+
+## Gate C — workspace and documents
+Improve responsive navigation, real empty states, shared forms, data registers with pagination, keyboard and accessibility checks. Add private S3-compatible storage adapter, metadata, scoped authorization, upload validation, safe preview, download and independent backup. Test local storage first; Cloudflare R2 credentials only when needed.
+
+## Gate D — owner discovery
+Stop before scope/contracts schema and business logic. Review the actual scope and contract process, examples, relationships, states and calculations with owner, then implement the first approved vertical slice. No invented BOQ or financial rules.
+
+No unverified stage should be labeled complete.
