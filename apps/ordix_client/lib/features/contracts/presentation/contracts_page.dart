@@ -376,7 +376,7 @@ class _DocumentSearchState extends State<_DocumentSearch> {
   Future<void> load() async {
     setState(() {busy = true; failed = false; rows = [];});
     try {
-      final result = await widget.api.list(widget.token, widget.org, 'documents', query: {'q': applied, 'offset': '$offset', 'limit':'50', if(widget.excelOnly) 'media_type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      final result = await widget.api.list(widget.token, widget.org, 'documents', query: {'q': applied, 'offset': '$offset', 'limit':'50', if(widget.excelOnly) 'media':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       if (mounted) setState(() => rows = result);
     } catch (_) {if (mounted) setState(() => failed = true);}
     finally {if (mounted) setState(() => busy = false);}
