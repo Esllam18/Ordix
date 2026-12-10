@@ -1,0 +1,59 @@
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+
+from app.core.database import get_engine
+from app.modules.identity.router import current_user
+from app.modules.identity.domain import User
+from app.modules.organizations.team_domain import TeamDenied, TeamMissing, TeamConflict
+from .domain import ScopeInput, ContractInput
+from .repository import ContractRepository
+
+router = APIRouter(prefix="/organizations/{organization_id}", tags=["contracts"])
+
+
+def repository():
+    return ContractRepository(get_engine())
+
+
+def run(response, action):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return action()
+    except (TeamDenied, TeamMissing):
+        raise HTTPException(404, "Record or workspace unavailable", headers={"Cache-Control": "no-store"}) from None
+    except TeamConflict:
+        raise HTTPException(409, "Record already exists or conflicts", headers={"Cache-Control": "no-store"}) from None
+
+
+@router.get("/scope-reference")
+def reference(organization_id: UUID, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.reference(user.id, str(organization_id)))
+
+
+@router.get("/scopes")
+def scopes(organization_id: UUID, response: Response, offset: int = Query(0, ge=0, le=1000000),
+           limit: int = Query(100, ge=1, le=100), user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.scopes(user.id, str(organization_id), offset, limit))
+
+
+@router.post("/scopes/adopt")
+def adopt(organization_id: UUID, response: Response, code: str | None = Query(None, min_length=1, max_length=64),
+          user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.adopt(user.id, str(organization_id), code))
+
+
+@router.post("/scopes", status_code=201)
+def create_scope(organization_id: UUID, body: ScopeInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.create_scope(user.id, str(organization_id), body))
+
+
+@router.get("/contracts")
+def contracts(organization_id: UUID, response: Response, q: str = Query("", max_length=160),
+              scope_id: UUID | None = None, offset: int = Query(0, ge=0, le=1000000),
+              limit: int = Query(50, ge=1, le=100), user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.contracts(user.id, str(organization_id), q.strip(), str(scope_id) if scope_id else None, offset, limit))
+
+
+@router.post("/contracts", status_code=201)
+def create_contract(organization_id: UUID, body: ContractInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.create_contract(user.id, str(organization_id), body))
