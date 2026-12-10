@@ -635,6 +635,7 @@ class _ContractDetailState extends State<_ContractDetail> {
         Text(tr(c,'Dates & evidence','التواريخ والمستندات'),style:theme.textTheme.titleMedium),
         for(final item in [[tr(c,'Acceptance date','برقية القبول'),row['acceptance_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'Recorded end','النهاية المسجلة'),row['end_date']],[tr(c,'Calculated end','النهاية المحسوبة'),info['suggested_end']],[tr(c,'Stated duration','المدة المسجلة'),row['duration']==null?null:'${row['duration']} ${_unitLabel(c,row['duration_unit'] as String?)}'],[tr(c,'Days to end','الأيام المتبقية'),info['days_to_end']],[tr(c,'Contract document','مستند العقد'),row['document_name']],[tr(c,'Rate sheet','المقايسة'),row['boq_name']]])
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??tr(c,'Not recorded','غير مسجل'))),
+        if(row['boq_document_id']!=null)TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_BoqPreview(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.table_chart_outlined),label:Text(tr(c,'Preview rate-sheet items','معاينة بنود المقايسة'))),
         if(row['description']?.toString().isNotEmpty??false)Text(row['description'].toString()),
         const Divider(),
         Row(children:[Expanded(child:Text(tr(c,'Approved adjustments','تعديلات القيمة المعتمدة'),style:theme.textTheme.titleMedium)),OutlinedButton.icon(onPressed:busy||row['amount_basis']=='unknown'||['completed','cancelled'].contains(row['status'])?null:addAdjustment,icon:const Icon(Icons.add),label:Text(tr(c,'Add','إضافة')))]),
@@ -1249,6 +1250,7 @@ class _PoDetailState extends State<_PoDetail>{
         Text(tr(c,'Details and evidence','التفاصيل والمستندات'),style:theme.textTheme.titleMedium),
         for(final item in [[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Issue date','تاريخ الإصدار'),row['issue_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'End','النهاية'),row['end_date']],[tr(c,'Document','مستند التكليف'),row['document_name']],[tr(c,'BOQ','المقايسة'),row['boq_name']]])
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??'—')),
+        if(row['boq_document_id']!=null)TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_BoqPreview(api:widget.api,token:widget.token,org:widget.org,kind:'work-order',id:widget.id)),icon:const Icon(Icons.table_chart_outlined),label:Text(tr(c,'Preview rate-sheet items','معاينة بنود المقايسة'))),
         const Divider(),
         Text(tr(c,'Change history','سجل التعديلات والحالة'),style:theme.textTheme.titleMedium),
         if(events.isEmpty)Text(tr(c,'No changes recorded','لا توجد تعديلات مسجلة')),
@@ -1796,5 +1798,78 @@ class _ClaimActionFormState extends State<_ClaimActionForm>{
       ]else OutlinedButton.icon(onPressed:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>doc=x);},icon:const Icon(Icons.attach_file),label:Text(doc?['filename']?.toString()??tr(c,'Evidence document','مستند مؤيد'))),
       TextField(controller:reason,maxLength:4000,maxLines:3,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:tr(c,'Reason / actual reference','السبب / المرجع الفعلي'))),
     ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:busy||failed||txt(reason)==null||(widget.kind=='initialize'&&(stage==null||(stage!='under-execution'&&doc==null)))?null:()=>Navigator.pop(c,tracking?{'priority':priority,'assignee_id':assignee,'next_follow_up':date(follow),'last_contact':date(contact),'required_action':txt(requiredAction),'blocker':txt(blocker),'reason':txt(reason)}:{'action':widget.kind,'stage_id':stage,'reason':txt(reason),'evidence_document_id':doc?['id']}),child:Text(tr(c,'Record','تسجيل')))]);
+  }
+}
+
+
+class _BoqPreview extends StatefulWidget {
+  const _BoqPreview({required this.api,required this.token,required this.org,required this.kind,required this.id});
+  final ContractsApi api;
+  final String token,org,kind,id;
+  @override
+  State<_BoqPreview> createState()=>_BoqPreviewState();
+}
+class _BoqPreviewState extends State<_BoqPreview>{
+  final cols=<String,TextEditingController>{for(final e in const {'code':'A','description':'B','unit':'C','quantity':'D','rate':'E','total':'F'}.entries)e.key:TextEditingController(text:e.value)};
+  final first=TextEditingController(text:'1'),last=TextEditingController(text:'50');
+  Map<String,dynamic>? data;
+  String? sheet,error;
+  bool busy=true;
+  @override
+  void initState(){super.initState();load(false);}
+  @override
+  void dispose(){first.dispose();last.dispose();for(final c in cols.values)c.dispose();super.dispose();}
+  Future<void> load(bool extract)async{
+    final a=int.tryParse(first.text),b=int.tryParse(last.text);
+    final mapping=cols.map((k,v)=>MapEntry(k,v.text.trim().toUpperCase()));
+    if(extract&&(sheet==null||a==null||b==null||a<1||b<a||b>100000||b-a>=200||mapping.values.toSet().length!=6||mapping.values.any((v)=>!RegExp(r'^[A-Z]{1,3}$').hasMatch(v)))){
+      setState(()=>error=tr(context,'Choose worksheet, distinct columns and up to 200 rows.','اختر ورقة العمل وأعمدة مختلفة ونطاقًا حتى 200 صف.'));return;
+    }
+    setState((){busy=true;error=null;if(data!=null)data={...data!,'rows':[]};});
+    try{
+      final result=await widget.api.request(widget.token,widget.org,'boq-preview/${widget.kind}/${widget.id}',query:extract?{'sheet':sheet!,'first':'$a','last':'$b',...mapping}:null) as Map<String,dynamic>;
+      if(mounted)setState(()=>data=result);
+    }catch(_){if(mounted)setState(()=>error=tr(context,'Preview unavailable. Check file, selected range and try again.','المعاينة غير متاحة. راجع الملف والنطاق وحاول مرة أخرى.'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  String issue(Object? code)=>const {'quantity_missing':'الكمية غير مسجلة','rate_missing':'السعر غير مسجل','code_not_text':'الكود ليس نصًا؛ راجع تنسيق Excel','code_cached_formula':'الكود من معادلة','quantity_cached_formula':'الكمية من قيمة معادلة محفوظة','rate_cached_formula':'السعر من قيمة معادلة محفوظة','total_cached_formula':'الإجمالي من قيمة معادلة محفوظة','quantity_invalid':'كمية غير صالحة','rate_invalid':'سعر غير صالح','total_invalid':'إجمالي غير صالح','total_difference':'الإجمالي مختلف عن الكمية × السعر'}[code]??code.toString();
+  @override
+  Widget build(BuildContext c){
+    final sheets=(data?['sheets'] as List?)??[];
+    final rows=(data?['rows'] as List?)??[];
+    final theme=Theme.of(c);
+    return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:900,maxHeight:820),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Rate-sheet review','مراجعة بنود المقايسة'),style:theme.textTheme.titleLarge)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
+        if(data!=null)Text('${data!['filename']} · ${tr(c,'Version','الإصدار')} ${data!['version']}'),
+        Text(tr(c,'Read-only preview. Blank quantities are unknown, not zero. Formula results are cached and must be verified.','معاينة فقط. الكميات الفارغة مجهولة وليست صفرًا، وقيم المعادلات محفوظة في الملف وتحتاج مراجعة.')),
+        if(error!=null)Text(error!,style:TextStyle(color:theme.colorScheme.error)),
+        if(sheets.isEmpty&&!busy)TextButton(onPressed:()=>load(false),child:Text(tr(c,'Retry','إعادة المحاولة'))),
+        if(sheets.isNotEmpty)...[
+          DropdownButtonFormField<String>(isExpanded:true,value:sheet,decoration:InputDecoration(labelText:tr(c,'Worksheet','ورقة العمل')),items:[for(final x in sheets)DropdownMenuItem(value:x['name'].toString(),child:Text('${x['name']}${x['state']=='visible'?'':' (hidden)'}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState((){sheet=v;data={...data!,'rows':[]};})),
+          const SizedBox(height:8),
+          Wrap(spacing:8,runSpacing:8,children:[
+            for(final e in cols.entries)SizedBox(width:105,child:TextField(controller:e.value,enabled:!busy,decoration:InputDecoration(labelText:const {'code':'الكود','description':'البيان','unit':'الوحدة','quantity':'الكمية','rate':'السعر','total':'الإجمالي'}[e.key]))),
+            SizedBox(width:100,child:TextField(controller:first,enabled:!busy,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(c,'From row','من صف')))),
+            SizedBox(width:100,child:TextField(controller:last,enabled:!busy,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(c,'To row','إلى صف')))),
+          ]),
+          const SizedBox(height:8),
+          FilledButton.icon(onPressed:busy||sheet==null?null:()=>load(true),icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Extract preview','استخراج المعاينة'))),
+        ],
+        if(rows.isNotEmpty)...[
+          const SizedBox(height:12),
+          Text(tr(c,'Candidate items: ${rows.where((r)=>r['candidate']==true).length} / ${rows.length} rows','بنود مرشحة: ${rows.where((r)=>r['candidate']==true).length} من ${rows.length} صف'),style:theme.textTheme.titleMedium),
+          for(final r in rows)Card(elevation:0,child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('${tr(c,'Row','صف')} ${r['row']} · ${r['code']??'—'} · ${r['candidate']==true?tr(c,'Candidate','بند مرشح'):tr(c,'Review / heading','مراجعة / عنوان')}',style:theme.textTheme.titleSmall),
+            Text(r['description']?.toString()??'—',maxLines:4,overflow:TextOverflow.ellipsis),
+            if(r['description_truncated']==true)Text(tr(c,'Description truncated in preview','الوصف مختصر في المعاينة')),
+            const SizedBox(height:6),
+            Wrap(spacing:14,runSpacing:6,children:[Text('${tr(c,'Unit','الوحدة')}: ${r['unit']??'—'}'),Text('${tr(c,'Quantity','الكمية')}: ${_displayMoney(r['quantity'])}'),Text('${tr(c,'Rate','السعر')}: ${_displayMoney(r['rate'])}'),Text('${tr(c,'Source total','إجمالي الملف')}: ${_displayMoney(r['source_total'])}')]),
+            if((r['issues'] as List).isNotEmpty)Text((r['issues'] as List).map(issue).join(' · '),style:TextStyle(color:theme.colorScheme.tertiary,fontSize:12)),
+          ]))),
+        ],
+      ])),
+    ])));
   }
 }

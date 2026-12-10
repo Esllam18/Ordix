@@ -91,9 +91,11 @@ def number(cell):
         return None
     if cell["kind"] in ("e","b","d"):
         raise ValueError("Not a quantity")
+    if len(cell["text"])>128:
+        raise ValueError("Numeric text too long")
     try:
         x=Decimal(cell["text"].strip())
-        if not x.is_finite() or x<0 or x>=Decimal("10000000000000000") or x.as_tuple().exponent < -8:
+        if not x.is_finite() or x<0 or x>=Decimal("10000000000000000") or not -8 <= x.as_tuple().exponent <= 16:
             raise ValueError("Unsupported precision or range")
         return format(x,"f")
     except InvalidOperation:
