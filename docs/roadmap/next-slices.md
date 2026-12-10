@@ -27,3 +27,6 @@ Migration 0005 and owner-only team management, existing-account membership provi
 
 ## Document checkpoint
 Migration 0006, private local UUID storage, owner-only upload/list/download, content size/type/signature validation, SHA-256 download checks, audit, paginated adaptive UI and opt-in isolated PostgreSQL tests are committed. Verify local round trip before adding versioning, R2, malware controls, safe preview or large-file support. File picker/native saves and all new tests are pending local execution. No domain contract implementation yet.
+
+## Library checkpoint
+0008 folder hierarchy, scoped file moves, immutable document versions, historical downloads and associated Flutter controls committed. Integration and widget checks added; execution pending. Next: verify migration with a backup and complete local quality gate before batch upload, PDF preview, Office files and R2. No business contract logic yet.

@@ -47,7 +47,7 @@ def execute(operation):
     except (DocumentDenied, DocumentMissing):
         raise HTTPException(404, "Document or workspace not accessible", headers=HEADERS) from None
     except DocumentInvalid:
-        raise HTTPException(422, "Invalid file name, size or type", headers=HEADERS) from None
+        raise HTTPException(422, "Invalid document operation, file, or limit", headers=HEADERS) from None
     except OSError:
         raise HTTPException(503, "Document storage unavailable", headers=HEADERS) from None
 

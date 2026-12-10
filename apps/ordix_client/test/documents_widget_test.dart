@@ -23,21 +23,29 @@ class FakeDocuments implements DocumentsRepository {
   Future<List<DocumentFolder>> folders(String token, String org) async => List.of(folderList);
   @override
   Future<void> createFolder(String token, String org, String name, String? parent) async {
-    folderList.add(DocumentFolder('folder', name, parent));
+    folderList.add(DocumentFolder('folder-${folderList.length}', name, parent));
   }
   @override
-  Future<void> move(String token, String org, String id, String? folder) async {}
+  Future<void> move(String token, String org, String id, String? folder) async {
+    final i = records.indexWhere((r) => r.id == id);
+    final r = records[i];
+    records[i] = DocumentRecord(id: r.id, name: r.name, mediaType: r.mediaType, size: r.size, createdAt: r.createdAt, archived: r.archived, folderId: folder, version: r.version);
+  }
   @override
   Future<List<DocumentVersion>> versions(String token, String org, String id) async => [];
   @override
-  Future<void> addVersion(String token, String org, String id, String name, Uint8List bytes) async {}
+  Future<void> addVersion(String token, String org, String id, String name, Uint8List bytes) async {
+    final i = records.indexWhere((r) => r.id == id);
+    final r = records[i];
+    records[i] = DocumentRecord(id: r.id, name: r.name, mediaType: r.mediaType, size: bytes.length, createdAt: r.createdAt, archived: r.archived, folderId: r.folderId, version: r.version + 1);
+  }
   @override
   Future<Uint8List> versionContent(String token, String org, String id, DocumentVersion version) async => Uint8List(0);
 
   @override
   Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest', String? folder}) async {
     reads++;
-    return records.where((r) => r.archived == archived && r.name.contains(query)).toList();
+    return records.where((r) => r.archived == archived && r.name.contains(query) && (folder == null || (r.folderId ?? '') == folder)).toList();
   }
 
   @override
@@ -45,13 +53,13 @@ class FakeDocuments implements DocumentsRepository {
     final i = records.indexWhere((r) => r.id == id);
     final r = records[i];
     records[i] = DocumentRecord(id: r.id, name: r.name, mediaType: r.mediaType,
-      size: r.size, createdAt: r.createdAt, archived: archived);
+      size: r.size, createdAt: r.createdAt, archived: archived, folderId: r.folderId, version: r.version);
   }
 
   @override
   Future<void> upload(String token, String org, String name, Uint8List bytes, {String? folder}) async {
     records.add(DocumentRecord(id: 'test', name: name, mediaType: 'application/pdf',
-      size: bytes.length, createdAt: DateTime.utc(2026, 1, 1)));
+      size: bytes.length, createdAt: DateTime.utc(2026, 1, 1), folderId: folder));
   }
 
   @override
@@ -149,6 +157,28 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
     await tester.pumpAndSettle();
     expect(repo.records.single.archived, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('creates a folder and uploads another version', (tester) async {
+    final repo = FakeDocuments();
+    repo.records.add(DocumentRecord(id: 'test', name: 'sample.pdf', mediaType: 'application/pdf',
+      size: 3, createdAt: DateTime.utc(2026, 1, 1)));
+    await openDocuments(tester, repo, FakePicker(), 'owner', 1366);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'New folder'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Drawings');
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(repo.folderList.single.name, 'Drawings');
+    final menu = find.byKey(const ValueKey('document-menu-test'));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload new version'));
+    await tester.pumpAndSettle();
+    expect(repo.records.single.version, 2);
+    expect(find.text('V2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

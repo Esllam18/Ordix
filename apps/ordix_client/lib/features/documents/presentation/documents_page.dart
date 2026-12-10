@@ -96,8 +96,8 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       return;
     }
     setState(() {
-      denied = list && status == 404;
-      if (list) folders = [];
+      denied = status == 404;
+      if (list || status == 404) { folders = []; folder = null; }
       if (list || status == 404) records = [];
       error = switch (status) {
         404 => Copy.documentDenied,
@@ -179,7 +179,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     if (!current || busy) return;
     final destination = await showDialog<String>(context: context, builder: (context) => AlertDialog(
       title: Text(Copy.moveDocument.of(context)),
-      content: SizedBox(width: 400, child: ListView(shrinkWrap: true, children: [
+      content: SizedBox(width: 400, height: math.min(360.0, MediaQuery.sizeOf(context).height * .45), child: ListView(children: [
         ListTile(title: Text(Copy.rootFolder.of(context)), onTap: () => Navigator.pop(context, '')),
         for (final f in folders)
           ListTile(leading: const Icon(Icons.folder_outlined), title: Text(folderPath(f)),
@@ -224,7 +224,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       if (!current) return;
       final selected = await showDialog<DocumentVersion>(context: context, builder: (context) => AlertDialog(
         title: Text(Copy.versionHistory.of(context)),
-        content: SizedBox(width: 480, child: ListView(shrinkWrap: true, children: [
+        content: SizedBox(width: 480, height: math.min(360.0, MediaQuery.sizeOf(context).height * .45), child: ListView(children: [
           for (final v in versions)
             ListTile(
               title: Text('V${v.number} · ${v.name}'),
@@ -326,9 +326,9 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
             onSelected: busy ? null : (_) { archived = true; applyFilters(); }),
         ]),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        Text(Copy.folderLabel.of(context), style: theme.textTheme.labelMedium),
+        DropdownButton<String>(
           value: folder ?? '*', isExpanded: true,
-          decoration: InputDecoration(labelText: Copy.folderLabel.of(context)),
           onChanged: busy ? null : (value) { folder = value == '*' ? null : value; applyFilters(); },
           items: [
             DropdownMenuItem(value: '*', child: Text(Copy.allFolders.of(context))),
@@ -416,6 +416,8 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(record.name, style: theme.textTheme.titleSmall),
         Text('V${record.version}', style: theme.textTheme.bodySmall),
+        if (record.folderId != null && folders.any((f) => f.id == record.folderId))
+          Text(folderPath(folders.firstWhere((f) => f.id == record.folderId)), style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
       ])),
     ]);
     final action = Row(mainAxisSize: MainAxisSize.min, children: [

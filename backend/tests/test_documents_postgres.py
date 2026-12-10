@@ -8,9 +8,10 @@ from sqlalchemy.engine import make_url
 
 from app.core.database import database_url
 from app.modules.documents.application import DocumentService
-from app.modules.documents.domain import DocumentDenied, DocumentMissing
+from app.modules.documents.domain import DocumentDenied, DocumentMissing, DocumentInvalid
 from app.modules.documents.repository import SqlDocumentsRepository
 from app.modules.documents.storage import LocalStorage
+from app.modules.documents.library import LibraryRepository
 
 pytestmark = pytest.mark.skipif(os.environ.get("ORDIX_TEST_POSTGRES") != "1",
                                 reason="Enable local PostgreSQL integration explicitly")
@@ -74,6 +75,38 @@ def test_real_document_repository(tmp_path):
         store._path(org, doc.id).write_bytes(b"tampered")
         with pytest.raises(OSError):
             svc.download("owner", org, doc.id)
+        store._path(org, doc.id).write_bytes(b"%PDF-1.7")
+        library = LibraryRepository(engine, store)
+        parent = library.create_folder("owner", org, "Projects", None)
+        child = library.create_folder("owner", org, "Drawings", parent["id"])
+        foreign = library.create_folder("owner", other, "Other", None)
+        with pytest.raises(DocumentMissing):
+            library.create_folder("owner", org, "Invalid", foreign["id"])
+        with pytest.raises(DocumentMissing):
+            library.move("owner", org, doc.id, foreign["id"])
+        with pytest.raises(DocumentDenied):
+            library.move("member", org, doc.id, child["id"])
+        library.move("owner", org, doc.id, child["id"])
+        assert svc.list("owner", org, 0, 50, folder="") == []
+        assert svc.list("owner", org, 0, 50, folder=child["id"])[0].id == doc.id
+        assert len(library.folders("owner", org)) == 2
+        with pytest.raises(DocumentMissing):
+            svc.upload("owner", org, "wrong.pdf", b"%PDF-1.7", foreign["id"])
+        assert library.add_version("owner", org, doc.id, "revision.pdf", b"%PDF-1.7 revised") == 2
+        assert svc.download("owner", org, doc.id)[1] == b"%PDF-1.7 revised"
+        assert library.version_content("owner", org, doc.id, 1)[1] == b"%PDF-1.7"
+        assert library.version_content("owner", org, doc.id, 2)[1] == b"%PDF-1.7 revised"
+        assert [v["number"] for v in library.versions("owner", org, doc.id)] == [2, 1]
+        with pytest.raises(DocumentMissing):
+            library.version_content("owner", other, doc.id, 1)
+        with pytest.raises(DocumentInvalid):
+            library.add_version("owner", org, doc.id, "wrong.png", b"\x89PNG\r\n\x1a\n")
+        with pytest.raises(OSError):
+            LibraryRepository(engine, BrokenStorage(tmp_path)).add_version("owner", org, doc.id, "failed.pdf", b"%PDF-1.7 failed")
+        assert [v["number"] for v in library.versions("owner", org, doc.id)] == [2, 1]
+        svc.set_archived("owner", org, doc.id, True)
+        with pytest.raises(DocumentInvalid):
+            library.add_version("owner", org, doc.id, "archived.pdf", b"%PDF-1.7 archived")
         with engine.begin() as c:
             c.execute(text("UPDATE organization_memberships SET active=false WHERE organization_id=:org"), {"org": org})
         with pytest.raises(DocumentDenied):
