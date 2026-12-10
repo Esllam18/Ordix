@@ -59,6 +59,7 @@ class _RegisterState extends ConsumerState<_Register> {
   String? scopeFilter;
   String? error;
   String appliedQuery = '';
+  bool showReference = false;
 
   ContractsApi get api => ref.read(contractsApiProvider);
   String get token => widget.session.token;
@@ -163,14 +164,19 @@ class _RegisterState extends ConsumerState<_Register> {
     }
   }
 
-  bool matches(Map<String,dynamic> row) => [row['name_ar'], row['name_en'], row['code'], row['display_group']]
+  bool matches(Map<String,dynamic> row) => [row['name_ar'], row['name_en'], row['code'], row['reference_code'], row['display_group']]
     .any((v) => (v ?? '').toString().toLowerCase().contains(search.text.trim().toLowerCase()));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final title = widget.showScopes ? tr(context, 'Scopes', 'النطاقات') : tr(context, 'Contracts', 'العقود');
-    return ListView(padding: const EdgeInsets.all(20), children: [
+    final activeCount = scopes.where((s) => s['active'] == true).length;
+    final linkedCount = areaLinks.length;
+    final pendingCount = references.where((r) => r['adopted_id'] == null).length;
+    final shownScopes = scopes.where(matches).toList();
+    final shownReferences = references.where(matches).toList();
+    return ListView(key: const Key('commercial-register-scroll'), padding: const EdgeInsets.all(20), children: [
       SignalPageHeading(path: tr(context, 'WORKSPACE / OPERATIONS', 'مساحة العمل / العمليات'), title: title, subtitle: widget.workspace.name),
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(onPressed: busy ? null : widget.showScopes ? addScope : addContract,
@@ -184,6 +190,13 @@ class _RegisterState extends ConsumerState<_Register> {
       if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error!, style: TextStyle(color: theme.colorScheme.error))),
       if (!widget.showScopes && scopes.isEmpty && !busy && error == null)
         SignalPanel(child: Text(tr(context, 'Add or adopt a scope before creating a contract.', 'أضف نطاقًا أو اختر من الدليل قبل تسجيل العقد.'))),
+      if (!busy && error == null && widget.showScopes) ...[
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _RegisterMetric(label: tr(context,'Active scopes','نطاقات نشطة'), value: '$activeCount', icon: Icons.account_tree_outlined),
+          _RegisterMetric(label: tr(context,'Area links','ارتباطات المناطق'), value: '$linkedCount', icon: Icons.link),
+          _RegisterMetric(label: tr(context,'Reference candidates not adopted','مرشحات لم تُضف'), value: '$pendingCount', icon: Icons.playlist_add),
+        ]),
+      ],
       const SizedBox(height: 12),
       TextField(controller: search, enabled: !busy, onChanged: widget.showScopes ? (_) => setState(() {}) : null,
         onSubmitted: widget.showScopes ? null : (_) { appliedQuery = search.text.trim(); offset = 0; load(); },
@@ -191,11 +204,18 @@ class _RegisterState extends ConsumerState<_Register> {
           suffixIcon: IconButton(onPressed: busy ? null : () { if (widget.showScopes) {setState(() => search.clear());} else {appliedQuery = search.text.trim(); offset = 0; load();} }, icon: Icon(widget.showScopes ? Icons.close : Icons.search)))),
       const SizedBox(height: 12),
       if (widget.showScopes) ...[
-        Text(tr(context, 'Company scopes', 'نطاقات الشركة'), style: theme.textTheme.titleMedium),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          ChoiceChip(key: const Key('company-scopes-tab'), label: Text(tr(context,'Company scopes','نطاقات الشركة')), selected: !showReference, onSelected: (_) => setState(() => showReference = false)),
+          ChoiceChip(key: const Key('reference-scopes-tab'), label: Text(tr(context,'Reference catalog','الدليل المرجعي')), selected: showReference, onSelected: (_) => setState(() => showReference = true)),
+        ]),
+        const SizedBox(height: 12),
+        if (!showReference) ...[
+        Text(tr(context,'${shownScopes.length} matching scopes','${shownScopes.length} نطاق مطابق'), style: theme.textTheme.bodySmall),
         const SizedBox(height: 8),
         SignalPanel(child: Column(children: [
-          if (!scopes.any(matches)) Text(tr(context, 'No matching company scopes.', 'لا توجد نطاقات شركة مطابقة.')),
-          for (final r in scopes.where(matches)) ExpansionTile(
+          if (shownScopes.isEmpty && !busy && error == null) Text(tr(context, 'No matching company scopes.', 'لا توجد نطاقات شركة مطابقة.')),
+          for (final r in shownScopes) ExpansionTile(
+            key: PageStorageKey('scope-${r['id']}'),
             tilePadding:EdgeInsets.zero,leading:Icon(Icons.account_tree_outlined,color:theme.colorScheme.primary),title:Text(label(r)),
             subtitle:Text(tr(context,'${areaLinks.where((l)=>l['scope_id']==r['id']).length} linked areas','${areaLinks.where((l)=>l['scope_id']==r['id']).length} مناطق مرتبطة')),
             children:[
@@ -204,33 +224,41 @@ class _RegisterState extends ConsumerState<_Register> {
               if(r['active']==true) Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:busy?null:()=>linkArea(r),icon:const Icon(Icons.add_link),label:Text(tr(context,'Link existing area','ربط منطقة موجودة')))),
             ]),
         ])),
-        const SizedBox(height: 20),
+        ] else ...[
         Text(tr(context, 'Telecom Egypt reference catalog', 'دليل المصرية للاتصالات المرجعي'), style: theme.textTheme.titleMedium),
         Text(tr(context, 'Research candidates · not an official exhaustive list', 'مسميات بحثية · ليست حصرًا رسميًا شاملًا'), style: theme.textTheme.bodySmall),
         const SizedBox(height: 8),
         SignalPanel(child: Column(children: [
-          for (final r in references.where(matches)) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.location_on_outlined),
+          if (shownReferences.isEmpty && !busy && error == null) Text(tr(context,'No matching reference candidates.','لا توجد مسميات مرجعية مطابقة.')),
+          for (final r in shownReferences) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.location_on_outlined),
             title: Text(label(r)), subtitle: Text('${r['code']} · ${r['display_group']}'),
             trailing: r['adopted_id'] != null ? const Icon(Icons.check) : IconButton(tooltip: tr(context, 'Adopt scope', 'إضافة النطاق'),
               onPressed: busy ? null : () => mutate('scopes/adopt', query: {'code': r['code'] as String}), icon: const Icon(Icons.add_circle_outline))),
         ])),
+        ],
       ] else ...[
         DropdownButton<String>(isExpanded: true, value: scopeFilter ?? '*',
           onChanged: busy ? null : (v) { scopeFilter = v == '*' ? null : v; offset = 0; load(); },
           items: [DropdownMenuItem(value: '*', child: Text(tr(context, 'All scopes', 'كل النطاقات'))),
             for (final r in scopes) DropdownMenuItem(value: r['id'] as String, child: Text(label(r), overflow: TextOverflow.ellipsis))]),
         const SizedBox(height: 12),
-        SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (contracts.isEmpty && !busy) Text(tr(context, 'No contracts found.', 'لا توجد عقود مطابقة.')),
-          for (final r in contracts) ...[
-            _ContractTile(row: r, scope: scopeLabel(r), onTap: busy ? null : () => openContract(r)),
-            const SizedBox(height: 10),
-          ],
+        if (!busy && error == null) Text(tr(context,'${contracts.length} contracts on this page','${contracts.length} عقد في الصفحة الحالية'), style: theme.textTheme.labelMedium),
+        const SizedBox(height: 8),
+        if (contracts.isEmpty && !busy && error == null) SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr(context, 'No contracts found.', 'لا توجد عقود مطابقة.'), style: theme.textTheme.titleMedium),
+          if (appliedQuery.isNotEmpty || scopeFilter != null) TextButton(onPressed: () { search.clear(); appliedQuery = ''; scopeFilter = null; offset = 0; load(); }, child: Text(tr(context,'Clear filters','مسح الفلاتر'))),
+        ])),
+        LayoutBuilder(builder: (context, constraints) {
+          final two = constraints.maxWidth >= 780 && MediaQuery.textScalerOf(context).scale(14) <= 20;
+          final width = two ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final r in contracts) SizedBox(width: width, child: _ContractTile(row: r, scope: scopeLabel(r), onTap: busy ? null : () => openContract(r))),
+          ]);
+        }),
           if (offset > 0 || contracts.length == 50) Wrap(spacing: 8, children: [
             TextButton(onPressed: busy || offset == 0 ? null : () {offset -= 50; load();}, child: Text(tr(context,'Previous','السابق'))),
             TextButton(onPressed: busy || contracts.length < 50 ? null : () {offset += 50; load();}, child: Text(tr(context,'Next','التالي'))),
           ]),
-        ])),
       ],
     ]);
   }
@@ -530,6 +558,20 @@ String _displayMoney(Object? value) {
   return fraction.isEmpty?whole:'$whole.$fraction';
 }
 
+class _RegisterMetric extends StatelessWidget {
+  const _RegisterMetric({required this.label,required this.value,required this.icon});
+  final String label,value;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context);
+    return ConstrainedBox(constraints:const BoxConstraints(maxWidth:260),child:SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+      Row(mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:18,color:theme.colorScheme.primary),const SizedBox(width:8),Text(value,style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700))]),
+      const SizedBox(height:4),Text(label,style:theme.textTheme.labelMedium),
+    ])));
+  }
+}
+
 class _ContractTile extends StatelessWidget {
   const _ContractTile({required this.row,required this.scope,required this.onTap});
   final Map<String,dynamic> row;
@@ -541,13 +583,20 @@ class _ContractTile extends StatelessWidget {
     final colors=theme.colorScheme;
     return Card(margin:EdgeInsets.zero, elevation:0, shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:colors.outlineVariant)),
       child:InkWell(borderRadius:BorderRadius.circular(10),onTap:onTap,child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text(row['contract_number'].toString(),style:theme.textTheme.labelMedium,textDirection:TextDirection.ltr)),Text(_statusLabel(c,row['status'] as String?),style:theme.textTheme.labelMedium),const SizedBox(width:8),const Icon(Icons.chevron_right,size:18)]),
+        Row(children:[Expanded(child:Text(row['contract_number'].toString(),style:theme.textTheme.labelMedium,textDirection:TextDirection.ltr)),const SizedBox(width:8),Icon(Icons.arrow_forward_ios,size:14,color:colors.onSurfaceVariant)]),
         const SizedBox(height:8),
         Text((row['name']?.toString().isNotEmpty??false)?row['name'].toString():tr(c,'Unnamed contract','عقد بدون اسم'),style:theme.textTheme.titleMedium),
         Text(scope,style:theme.textTheme.bodySmall),
+        const SizedBox(height:8),
+        Wrap(spacing:8,runSpacing:6,children:[
+          SignalStatus(label:_statusLabel(c,row['status'] as String?),tone:row['status']=='active'?SignalTone.success:row['status']=='cancelled'?SignalTone.error:SignalTone.neutral),
+          if(row['end_date']!=null) Text(tr(c,"Ends: ${row['end_date']}","النهاية: ${row['end_date']}"),style:theme.textTheme.labelSmall),
+        ]),
         const SizedBox(height:14),
         Text(tr(c,'Current approved value','القيمة الحالية المعتمدة'),style:theme.textTheme.labelSmall),
         Text('${_displayMoney(row['contract_value'])} ${row['currency']}',style:theme.textTheme.headlineSmall?.copyWith(color:colors.primary),textDirection:TextDirection.ltr),
+        Text(_basisLabel(c,row['amount_basis'] as String?),style:theme.textTheme.bodySmall),
+        if(row['client_name']!=null) Text(row['client_name'].toString(),style:theme.textTheme.bodySmall),
       ]))));
   }
 }
