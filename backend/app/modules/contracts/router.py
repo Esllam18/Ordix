@@ -102,3 +102,28 @@ def metadata(organization_id: UUID, contract_id: UUID, body: MetadataInput, resp
 @router.post("/scope-area-links/remove")
 def remove_area_link(organization_id: UUID, body: AreaLinkInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
     return run(response,lambda:repo.remove_area_link(user.id,str(organization_id),str(body.scope_id),str(body.area_id)))
+
+
+from .work_order_domain import WorkOrderInput
+from .work_order_repository import WorkOrderRepository
+
+
+def work_order_repository():
+    return WorkOrderRepository(get_engine())
+
+
+@router.get("/work-orders")
+def orders(organization_id: UUID,response: Response,contract_id: UUID | None=None,q: str=Query("",max_length=160),
+           offset: int=Query(0,ge=0,le=1000000),limit: int=Query(50,ge=1,le=100),
+           user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.orders(user.id,str(organization_id),str(contract_id) if contract_id else None,q.strip(),offset,limit))
+
+
+@router.post("/work-orders/preview")
+def preview_order(organization_id: UUID,body: WorkOrderInput,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.preview(user.id,str(organization_id),body))
+
+
+@router.post("/work-orders",status_code=201)
+def create_order(organization_id: UUID,body: WorkOrderInput,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.create_order(user.id,str(organization_id),body))
