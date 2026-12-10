@@ -1,6 +1,21 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  myWorkspaces('My workspaces', 'مساحات عملي'),
+  workspacePath('ACCOUNT / WORKSPACES', 'الحساب / مساحات العمل'),
+  workspaceHint('Choose a workspace you have access to.', 'اختر مساحة العمل المسموح لك بالوصول إليها.'),
+  accountProfile('Your account', 'حسابك'),
+  availableWorkspaces('Available workspaces', 'مساحات العمل المتاحة'),
+  noWorkspaces('No workspaces yet', 'لا توجد مساحات عمل بعد'),
+  noWorkspacesHint('Ask your administrator to add your account to a workspace.', 'اطلب من المسؤول إضافة حسابك إلى مساحة عمل.'),
+  ownerRole('Owner', 'مالك'),
+  memberRole('Member', 'عضو'),
+  currentWorkspace('Current workspace', 'مساحة العمل الحالية'),
+  selectWorkspace('Select workspace', 'اختيار مساحة العمل'),
+  selectingWorkspace('Checking access…', 'جارٍ التحقق من الوصول…'),
+  workspaceLoadFailed('Could not load or select workspace. Try again.', 'تعذر تحميل أو اختيار مساحة العمل. حاول مرة أخرى.'),
+  sessionExpired('Session expired. Sign in again.', 'انتهت الجلسة. سجل الدخول مرة أخرى.'),
+
   brandHeadline('Work, in order.', 'عملك، بكل نظام.'),
   brandTagline('Order in every detail.', 'النظام في كل التفاصيل.'),
   brandDescription('One workspace for your business, built around clarity.', 'مساحة واحدة لأعمالك، مبنية على الوضوح.'),

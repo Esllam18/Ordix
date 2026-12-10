@@ -65,6 +65,10 @@ class SessionController extends StateNotifier<SessionState> {
     }
   }
 
+  void expire(Session expected) {
+    if (identical(state.session, expected)) state = const SessionState();
+  }
+
   Future<void> logout() async {
     final session = state.session;
     if (session == null || state.busy) return;

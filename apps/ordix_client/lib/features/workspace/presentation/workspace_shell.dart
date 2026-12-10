@@ -5,6 +5,8 @@ import 'package:ordix_design_system/ordix_design_system.dart';
 
 import '../../../core/localization/ordix_copy.dart';
 import '../../settings/presentation/settings_page.dart';
+import '../../organizations/presentation/workspaces_page.dart';
+import '../../organizations/presentation/workspace_providers.dart';
 import '../../system/presentation/status_page.dart';
 
 class WorkspaceShell extends ConsumerStatefulWidget {
@@ -27,12 +29,14 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final theme = Theme.of(context);
     final session = ref.watch(sessionProvider);
     final nav = theme.extension<SignalNavigation>()!;
+    final activeWorkspace = ref.watch(selectedWorkspaceProvider);
     final labels = [Copy.overview, Copy.system, Copy.settings]
         .map((label) => label.of(context)).toList();
     final page = switch (section) {
       0 => const StatusPage(),
       1 => const StatusPage(detailed: true),
-      _ => const SettingsPage(),
+      2 => const SettingsPage(),
+      _ => const WorkspacesPage(),
     };
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < OrdixBreakpoints.compact;
@@ -43,6 +47,12 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
           title: const OrdixWordmark(),
           centerTitle: false,
           actions: [
+            IconButton(
+              key: const Key('open-workspaces'),
+              tooltip: Copy.myWorkspaces.of(context),
+              onPressed: () => setState(() => section = 3),
+              icon: const Icon(Icons.account_circle_outlined),
+            ),
             IconButton(
               tooltip: Copy.appearance.of(context),
               onPressed: () => setState(() => section = 2),
@@ -66,7 +76,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         ),
         bottomNavigationBar: compact
             ? NavigationBar(
-                selectedIndex: section,
+                selectedIndex: section < labels.length ? section : 0,
                 onDestinationSelected: (value) => setState(() => section = value),
                 destinations: [
                   for (var i = 0; i < labels.length; i++)
@@ -89,7 +99,8 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                         if (expanded)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Text(Copy.workspace.of(context),
+                            child: Text(activeWorkspace?.name ?? Copy.workspace.of(context),
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: nav.foreground, letterSpacing: 1)),
                           ),
