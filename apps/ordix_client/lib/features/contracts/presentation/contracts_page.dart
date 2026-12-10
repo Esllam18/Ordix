@@ -637,6 +637,7 @@ class _ContractDetailState extends State<_ContractDetail> {
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??tr(c,'Not recorded','غير مسجل'))),
         if(row['boq_document_id']!=null)TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_BoqPreview(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.table_chart_outlined),label:Text(tr(c,'Preview rate-sheet items','معاينة بنود المقايسة'))),
         TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ApprovedBoqList(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Reviewed items','البنود المراجعة'))),
+        TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_AllowanceRulesDialog(api:widget.api,token:widget.token,org:widget.org,kind:'contract',id:widget.id)),icon:const Icon(Icons.percent),label:Text(tr(c,'Allowance rules','قواعد العلاوات'))),
         TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ContractQuantityAllocation(api:widget.api,token:widget.token,org:widget.org,id:widget.id)),icon:const Icon(Icons.analytics_outlined),label:Text(tr(c,'Contract quantity allocation','مقارنة كميات العقد والتكليفات'))),
         if(row['description']?.toString().isNotEmpty??false)Text(row['description'].toString()),
         const Divider(),
@@ -1254,6 +1255,7 @@ class _PoDetailState extends State<_PoDetail>{
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??'—')),
         if(row['boq_document_id']!=null)TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_BoqPreview(api:widget.api,token:widget.token,org:widget.org,kind:'work-order',id:widget.id)),icon:const Icon(Icons.table_chart_outlined),label:Text(tr(c,'Preview rate-sheet items','معاينة بنود المقايسة'))),
         TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ApprovedBoqList(api:widget.api,token:widget.token,org:widget.org,kind:'work-order',id:widget.id)),icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Reviewed items','البنود المراجعة'))),
+        TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_AllowanceRulesDialog(api:widget.api,token:widget.token,org:widget.org,kind:'work-order',id:widget.id)),icon:const Icon(Icons.percent),label:Text(tr(c,'Allowance rules','قواعد العلاوات'))),
         TextButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_QuantityWorkspace(api:widget.api,token:widget.token,org:widget.org,id:widget.id,isClaim:false)),icon:const Icon(Icons.analytics_outlined),label:Text(tr(c,'Live quantity analysis','تحليل الكميات والتجاوزات'))),
         const Divider(),
         Text(tr(c,'Change history','سجل التعديلات والحالة'),style:theme.textTheme.titleMedium),
@@ -1713,6 +1715,7 @@ class _ClaimTrackingDetailState extends State<_ClaimTrackingDetail>{
         Text(tr(c,'Financial status: ','الحالة المالية: ')+_claimStatus(c,row['status'])),
         if(row['status']=='draft')TextButton.icon(onPressed:busy?null:edit,icon:const Icon(Icons.edit_outlined),label:Text(tr(c,'Edit draft / record issue','تعديل المسودة / تسجيل الإصدار'))),
         TextButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_QuantityWorkspace(api:widget.api,token:widget.token,org:widget.org,id:widget.id,isClaim:true));if(mounted)await load();},icon:const Icon(Icons.analytics_outlined),label:Text(tr(c,'Review quantities and overrun','مراجعة البنود والكميات والتجاوزات'))),
+        TextButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_ClaimAllowanceDialog(api:widget.api,token:widget.token,org:widget.org,id:widget.id));if(mounted)await load();},icon:const Icon(Icons.percent),label:Text(tr(c,'Review allowances','مراجعة علاوة خارج النطاق والتضخم'))),
         SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(stage?['phase_ar']?.toString()??tr(c,'Stage not set','مرحلة غير محددة'),style:theme.textTheme.titleLarge),
           if(stage!=null)...[
@@ -2344,5 +2347,200 @@ class _ContractQuantityAllocationState extends State<_ContractQuantityAllocation
         Text(tr(c,'This is contract-to-PO quantity comparison, not claim overrun or legal entitlement.','هذه مقارنة كميات العقد بالتكليفات، وليست تجاوز مستخلص أو استحقاقًا تعاقديًا.'),style:theme.textTheme.bodySmall),
       ])),
     ])));
+  }
+}
+
+
+String _allowanceName(BuildContext c,Object? kind)=>kind=='outside_scope'?tr(c,'Outside-scope allowance','علاوة خارج النطاق'):tr(c,'Inflation allowance','علاوة التضخم');
+String _allowanceLevel(BuildContext c,Map rule)=>rule['work_order_id']==null?tr(c,'Contract rule','قاعدة العقد'):tr(c,'Work-order rule','قاعدة التكليف');
+String? _allowanceDate(DateTime? d)=>d?.toIso8601String().split('T').first;
+bool _allowanceMoney(String v,{bool signed=false})=>(signed?RegExp(r'^-?\d{1,16}(\.\d{1,4})?$'):RegExp(r'^\d{1,16}(\.\d{1,4})?$')).hasMatch(v.trim());
+
+class _AllowanceRulesDialog extends StatefulWidget{
+  const _AllowanceRulesDialog({required this.api,required this.token,required this.org,required this.kind,required this.id});
+  final ContractsApi api;
+  final String token,org,kind,id;
+  @override
+  State<_AllowanceRulesDialog> createState()=>_AllowanceRulesDialogState();
+}
+class _AllowanceRulesDialogState extends State<_AllowanceRulesDialog>{
+  List<Map<String,dynamic>> rows=[];
+  bool busy=true,failed=false;
+  String get path=>'allowance-rules/${widget.kind}/${widget.id}';
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;rows=[];});
+    try{final r=await widget.api.list(widget.token,widget.org,path);if(mounted)setState(()=>rows=r);}
+    catch(_){if(mounted)setState(()=>failed=true);}finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> add()async{
+    await showDialog<void>(context:context,barrierDismissible:false,builder:(_)=>_AllowanceRuleEditor(api:widget.api,token:widget.token,org:widget.org,path:path));
+    if(mounted)await load();
+  }
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Allowance rules','قواعد العلاوات')),content:SizedBox(width:650,height:480,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text(tr(c,'Rules document eligibility criteria only. A claim explicitly selects a rule; no automatic addition to financial totals.','القواعد توثق شروط الاستحقاق فقط. يتم اختيار القاعدة صراحة داخل المستخلص، ولا تُضاف تلقائيًا للقيم المالية.')),
+    if(busy)const LinearProgressIndicator(),
+    if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
+    Expanded(child:ListView(children:[
+      if(!busy&&!failed&&rows.isEmpty)Text(tr(c,'No rules recorded','لا توجد قواعد مسجلة')),
+      for(final r in rows)Card(elevation:0,child:ListTile(title:Text('${_allowanceName(c,r['kind'])} · ${r['percent']}%'),subtitle:Text('${_allowanceLevel(c,r)} · ${r['effective_from']} — ${r['effective_to']??tr(c,'Open end','بدون نهاية محددة')}\n${r['reference']} · ${r['document_name']}\n${r['basis_description']}'))),
+    ])),
+    FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'Record new rule','تسجيل قاعدة جديدة'))),
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
+}
+class _AllowanceRuleEditor extends StatefulWidget{
+  const _AllowanceRuleEditor({required this.api,required this.token,required this.org,required this.path});
+  final ContractsApi api;
+  final String token,org,path;
+  @override
+  State<_AllowanceRuleEditor> createState()=>_AllowanceRuleEditorState();
+}
+class _AllowanceRuleEditorState extends State<_AllowanceRuleEditor>{
+  final percent=TextEditingController(),reference=TextEditingController(),basis=TextEditingController();
+  String kind='outside_scope';
+  DateTime? from,to;
+  Map<String,dynamic>? doc;
+  bool busy=false,uncertain=false;
+  String? error;
+  @override
+  void dispose(){percent.dispose();reference.dispose();basis.dispose();super.dispose();}
+  Future<void> pick(bool start)async{
+    final d=await showDatePicker(context:context,initialDate:(start?from:to)??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime(2200));
+    if(mounted&&d!=null)setState((){if(start)from=d;else to=d;});
+  }
+  Future<void> save()async{
+    final v=percent.text.trim();
+    if(from==null||doc==null||reference.text.trim().isEmpty||basis.text.trim().isEmpty||!RegExp(r'^\d{1,5}(\.\d{1,6})?$').hasMatch(v)||(double.tryParse(v)??10001)>10000||(to!=null&&to!.isBefore(from!))){
+      setState(()=>error=tr(context,'Check percent, dates, reference, basis and evidence.','راجع النسبة والتواريخ والمرجع وأساس الحساب والمستند.'));return;
+    }
+    setState((){busy=true;error=null;});
+    try{await widget.api.request(widget.token,widget.org,widget.path,body:{'kind':kind,'percent':v,'effective_from':_allowanceDate(from),'effective_to':_allowanceDate(to),'reference':reference.text.trim(),'basis_description':basis.text.trim(),'document_id':doc!['id']},post:true);if(mounted)Navigator.pop(context);}
+    catch(e){if(mounted)setState((){uncertain=!(e is ContractFailure&&[401,404,409,422].contains(e.status));error=uncertain?tr(context,'Save uncertain. Close and refresh the rules.','الحفظ غير مؤكد. أغلق وحدّث القواعد.'):tr(context,'Rule rejected. Check overlapping dates and evidence.','رُفضت القاعدة. راجع تداخل المدد والمستند.');});}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c)=>PopScope(canPop:!busy,child:AlertDialog(title:Text(tr(c,'Document allowance rule','توثيق قاعدة علاوة')),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+    if(busy)const LinearProgressIndicator(),
+    if(error!=null)Text(error!,style:TextStyle(color:Theme.of(c).colorScheme.error)),
+    DropdownButtonFormField<String>(value:kind,items:[for(final k in ['outside_scope','inflation'])DropdownMenuItem(value:k,child:Text(_allowanceName(c,k)))],onChanged:busy?null:(v)=>setState(()=>kind=v!)),
+    TextField(controller:percent,enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Documented percentage','النسبة المؤيدة %'))),
+    Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pick(true),child:Text(_allowanceDate(from)??tr(c,'Effective from','سارية من'))),OutlinedButton(onPressed:busy?null:()=>pick(false),child:Text(_allowanceDate(to)??tr(c,'Effective to (optional)','سارية حتى (اختياري)'))),if(to!=null)TextButton(onPressed:busy?null:()=>setState(()=>to=null),child:Text(tr(c,'Clear end','إلغاء النهاية')))]),
+    TextField(controller:reference,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Contractual reference','المرجع التعاقدي'))),
+    TextField(controller:basis,enabled:!busy,maxLength:4000,maxLines:3,decoration:InputDecoration(labelText:tr(c,'Eligible works and calculation basis','الأعمال المستحقة وأساس الحساب والاستثناءات'))),
+    OutlinedButton.icon(onPressed:busy?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState(()=>doc=d);},icon:const Icon(Icons.attach_file),label:Text(doc?['filename']?.toString()??tr(c,'Rule evidence','مستند القاعدة'))),
+    Text(tr(c,'A recorded rule is immutable. Overlapping same-level rules are rejected; future rule replacement is not yet supported.','القاعدة المسجلة ثابتة. القواعد المتداخلة لنفس النوع والمستوى مرفوضة، واستبدال القواعد لاحقًا لم يُفعّل بعد.')),
+  ]))),actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق'))),FilledButton(onPressed:busy||uncertain?null:save,child:Text(tr(c,'Record rule','حفظ القاعدة')))]));
+}
+
+class _ClaimAllowanceDialog extends StatefulWidget{
+  const _ClaimAllowanceDialog({required this.api,required this.token,required this.org,required this.id});
+  final ContractsApi api;
+  final String token,org,id;
+  @override
+  State<_ClaimAllowanceDialog> createState()=>_ClaimAllowanceDialogState();
+}
+class _ClaimAllowanceDialogState extends State<_ClaimAllowanceDialog>{
+  final base=TextEditingController(),other=TextEditingController(text:'0'),otherReason=TextEditingController(),reason=TextEditingController();
+  final bases={for(final k in ['outside_scope','inflation'])k:TextEditingController()};
+  final evidence={for(final k in ['outside_scope','inflation'])k:TextEditingController()};
+  final rules=<String,String?>{},dates=<String,DateTime?>{};
+  Map<String,dynamic>? data,doc,report;
+  Map<String,Object?>? pending;
+  bool busy=true,uncertain=false;
+  String? error;
+  String get path=>'claims/${widget.id}/allowances';
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){for(final x in [base,other,otherReason,reason,...bases.values,...evidence.values])x.dispose();super.dispose();}
+  Future<void> load()async{
+    setState((){busy=true;data=null;report=null;pending=null;error=null;});
+    try{
+      final r=await widget.api.request(widget.token,widget.org,path) as Map<String,dynamic>;
+      if(!mounted)return;
+      final latest=r['latest_review']?['snapshot'] as Map?;
+      base.text=latest?['base_work']?.toString()??'';
+      other.text=latest?['other_adjustments']?.toString()??'0';
+      otherReason.text=latest?['other_adjustments_reason']?.toString()??'';
+      reason.clear();rules.clear();dates.clear();doc=null;
+      for(final k in bases.keys){bases[k]!.clear();evidence[k]!.clear();}
+      for(final x in (latest?['components'] as List?)??[]){final k=x['kind'].toString();if(bases.containsKey(k)){rules[k]=x['rule_id'].toString();bases[k]!.text=x['eligible_base'].toString();evidence[k]!.text=x['basis_evidence'].toString();dates[k]=DateTime.tryParse(x['effective_date'].toString());}}
+      setState((){data=r;uncertain=false;});
+    }catch(_){if(mounted)setState(()=>error=tr(context,'Could not load allowance review','تعذر تحميل مراجعة العلاوات'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> date(String k)async{
+    final d=await showDatePicker(context:context,initialDate:dates[k]??DateTime.tryParse(data?['period_end']?.toString()??'')??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime(2200));
+    if(mounted&&d!=null)setState(()=>dates[k]=d);
+  }
+  Future<void> preview()async{
+    if(data==null||doc==null||reason.text.trim().isEmpty||!_allowanceMoney(base.text)||!_allowanceMoney(other.text,signed:true)||((double.tryParse(other.text.trim())??0)!=0&&otherReason.text.trim().isEmpty)){
+      setState(()=>error=tr(context,'Record base work, other adjustments, evidence and reason.','سجل قيمة الأعمال والتعديلات الأخرى والمستند والسبب.'));return;
+    }
+    final entries=<Map<String,Object?>>[];
+    for(final k in bases.keys){
+      if(rules[k]==null)continue;
+      if(!_allowanceMoney(bases[k]!.text)||dates[k]==null||evidence[k]!.text.trim().isEmpty){setState(()=>error=tr(context,'Each selected allowance needs an eligible base, work date and basis evidence.','كل علاوة مختارة تحتاج أساسًا مؤهلًا وتاريخ أعمال ومرجعًا.'));return;}
+      entries.add({'rule_id':rules[k],'eligible_base':bases[k]!.text.trim(),'effective_date':_allowanceDate(dates[k]),'basis_evidence':evidence[k]!.text.trim()});
+    }
+    final body=<String,Object?>{'expected_revision':data!['revision'],'base_work':base.text.trim(),'other_adjustments':other.text.trim(),'other_adjustments_reason':otherReason.text.trim().isEmpty?null:otherReason.text.trim(),'entries':entries,'document_id':doc!['id'],'reason':reason.text.trim()};
+    setState((){busy=true;error=null;});
+    try{final r=await widget.api.request(widget.token,widget.org,'$path/preview',body:body,post:true) as Map<String,dynamic>;if(mounted)setState((){report=r;pending=body;});}
+    catch(_){if(mounted)setState(()=>error=tr(context,'Review rejected. Check parent rules, eligible base, work period and outside-scope assessment.','تعذرت المطابقة. راجع القواعد وأساس الحساب وفترة الأعمال وتقييم خارج النطاق.'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> save()async{
+    if(pending==null||report?['balanced']!=true)return;
+    setState(()=>busy=true);
+    try{await widget.api.request(widget.token,widget.org,path,body:{...pending!,'review_token':report!['review_token']},post:true);if(mounted)await load();}
+    catch(_){if(mounted)setState((){uncertain=true;report=null;pending=null;error=tr(context,'Save not confirmed. Refresh before retrying.','لم يتأكد الحفظ. حدّث البيانات قبل المحاولة.');});}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Widget summary(BuildContext c,Map r)=>SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    for(final x in r['components'] as List)ListTile(contentPadding:EdgeInsets.zero,title:Text(_allowanceName(c,x['kind'])),subtitle:Text('${x['eligible_base']} × ${x['percent']}% · ${x['reference']}'),trailing:Text(x['amount'].toString())),
+    for(final x in [[tr(c,'Base work','قيمة الأعمال الأصلية'),r['base_work']],[tr(c,'Other adjustments','تعديلات أخرى'),r['other_adjustments']],[tr(c,'Allowance total','إجمالي العلاوات'),r['allowance_total']],[tr(c,'Recorded net','القيمة المسجلة قبل الضريبة'),r['recorded_net']],[tr(c,'Calculated net','القيمة المحسوبة قبل الضريبة'),r['reconciled_net']],[tr(c,'Difference','فرق المطابقة'),r['difference']]])Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(x[0].toString())),Text(x[1].toString(),textDirection:TextDirection.ltr)])),
+    Text(r['balanced']==true?tr(c,'Balanced — no financial posting','مطابق — دون ترحيل مالي'):tr(c,'Unbalanced — cannot save','غير مطابق — لا يمكن الحفظ'),style:TextStyle(color:r['balanced']==true?Theme.of(c).colorScheme.primary:Theme.of(c).colorScheme.error)),
+  ]));
+  @override
+  Widget build(BuildContext c){
+    final r=data, latest=r?['latest_review']?['snapshot'] as Map?;
+    final editable=r!=null&&r['net_value']!=null&&r['status']!='cancelled'&&!uncertain;
+    final theme=Theme.of(c);
+    return PopScope(canPop:!busy,child:Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760,maxHeight:800),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Allowance reconciliation','مطابقة علاوات المستخلص'),style:theme.textTheme.titleLarge)),IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:busy?null:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
+      Expanded(child:r==null?const SizedBox():ListView(padding:const EdgeInsets.all(16),children:[
+        Text(tr(c,'Recorded pre-tax value: ${r['net_value']??'—'} ${r['currency']}','القيمة المسجلة قبل الضريبة: ${r['net_value']??'—'} ${r['currency']}')),
+        Text(tr(c,'Work period: ${r['period_start']??'—'} — ${r['period_end']??'—'}','فترة الأعمال: ${r['period_start']??'—'} — ${r['period_end']??'—'}')),
+        Text(tr(c,'Reconciliation only; no increase to claim, PO or contract totals.','مطابقة فقط؛ لا زيادة على قيمة المستخلص أو التكليف أو العقد.')),
+        if(latest!=null)...[Text(r['review_current']==true?tr(c,'Last recorded reconciliation','آخر مطابقة مسجلة'):tr(c,'Historical reconciliation — source changed','مطابقة تاريخية — البيانات تغيرت')),summary(c,latest)],
+        if(report!=null)...[
+          Text(tr(c,'Proposed reconciliation','المطابقة المقترحة'),style:theme.textTheme.titleMedium),summary(c,report!),
+          Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>setState((){report=null;pending=null;}),child:Text(tr(c,'Edit','تعديل'))),FilledButton(onPressed:busy||report!['balanced']!=true?null:save,child:Text(tr(c,'Confirm review','تأكيد المطابقة')))]),
+        ]else if(editable)...[
+          const Divider(),
+          TextField(controller:base,enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Base work before allowances','قيمة الأعمال قبل العلاوات'))),
+          for(final k in bases.keys)...[
+            const SizedBox(height:12),
+            Text(_allowanceName(c,k),style:theme.textTheme.titleMedium),
+            if(k=='outside_scope'&&r['scope_assessment']!='outside')Text(tr(c,'Outside-scope assessment not recorded for this PO.','لم يسجل تقييم خارج النطاق لهذا التكليف.')),
+            DropdownButtonFormField<String>(isExpanded:true,value:rules[k]??'',items:[DropdownMenuItem(value:'',child:Text(tr(c,'Not selected','غير مطبقة'))),for(final x in (r['rules'] as List).where((x)=>x['kind']==k))DropdownMenuItem(value:x['id'].toString(),child:Text('${_allowanceLevel(c,x)} · ${x['percent']}% · ${x['reference']}',overflow:TextOverflow.ellipsis))],onChanged:busy?null:(v)=>setState(()=>rules[k]=v==''?null:v)),
+            if(rules[k]!=null)...[
+              TextField(controller:bases[k],enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Eligible pre-tax base','أساس الأعمال المستحقة قبل الضريبة'))),
+              OutlinedButton(onPressed:busy?null:()=>date(k),child:Text(_allowanceDate(dates[k])??tr(c,'Applicable work date','تاريخ الأعمال الخاضعة'))),
+              TextField(controller:evidence[k],enabled:!busy,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Basis evidence and eligible items','مرجع أساس الحساب والبنود المستحقة'))),
+            ],
+          ],
+          TextField(controller:other,enabled:!busy,keyboardType:const TextInputType.numberWithOptions(decimal:true,signed:true),decoration:InputDecoration(labelText:tr(c,'Other signed pre-tax adjustments','تعديلات أخرى قبل الضريبة (+ / −)'))),
+          TextField(controller:otherReason,enabled:!busy,maxLength:4000,decoration:InputDecoration(labelText:tr(c,'Explanation of other adjustments','توضيح التعديلات الأخرى'))),
+          OutlinedButton.icon(onPressed:busy?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState(()=>doc=d);},icon:const Icon(Icons.attach_file),label:Text(doc?['filename']?.toString()??tr(c,'Claim allowance evidence','مستند علاوات المستخلص'))),
+          TextField(controller:reason,enabled:!busy,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Review reason','سبب المراجعة'))),
+          FilledButton(onPressed:busy?null:preview,child:Text(tr(c,'Review reconciliation','مراجعة المطابقة'))),
+        ]else if(r['net_value']==null)Text(tr(c,'Record a known pre-tax value first.','سجل القيمة قبل الضريبة أولًا.')),
+      ])),
+    ]))));
   }
 }
