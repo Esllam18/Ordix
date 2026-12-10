@@ -213,12 +213,12 @@ class _NavigationSearchState extends State<_NavigationSearch> {
       widget.labels[i].toLowerCase().contains(query.trim().toLowerCase())).toList();
     return AlertDialog(
       title: Text(Copy.quickNavigation.of(context)),
-      content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      content: SizedBox(width: 420, height: 280, child: Column(children: [
         TextField(autofocus: true, onChanged: (value) => setState(() => query = value),
           onSubmitted: (_) { if (entries.isNotEmpty) Navigator.pop(context, entries.first); },
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: Copy.findSection.of(context))),
         const SizedBox(height: 8),
-        Flexible(child: ListView(shrinkWrap: true, children: [
+        Expanded(child: ListView(children: [
           if (entries.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(Copy.noSections.of(context))),
           for (final i in entries)
             ListTile(dense: true, leading: Icon(widget.icons[i]), title: Text(widget.labels[i]),
