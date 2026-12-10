@@ -134,6 +134,12 @@ class _RegisterState extends ConsumerState<_Register> {
     if (result != null && current) await mutate('scopes', body: result);
   }
 
+  Future<void> openContract(Map<String,dynamic> row) async {
+    await showDialog<void>(context: context, builder: (context) =>
+      _ContractDetail(api: api, token: token, org: org, id: row['id'] as String));
+    if (current) await load();
+  }
+
   Future<void> addContract() async {
     final active = scopes.where((s) => s['active'] == true).toList();
     if (active.isEmpty) { widget.onNavigate(6); return; }
@@ -200,11 +206,8 @@ class _RegisterState extends ConsumerState<_Register> {
         SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (contracts.isEmpty && !busy) Text(tr(context, 'No contracts found.', 'لا توجد عقود مطابقة.')),
           for (final r in contracts) ...[
-            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.description_outlined),
-              title: Text(r['contract_number'].toString(), textDirection: TextDirection.ltr),
-              subtitle: Text([r['name'], scopeLabel(r), '${r['contract_value']} ${r['currency']}', if(r['document_name'] != null) '${r['document_name']} · V${r['document_version']}'].where((v) => v != null && v.toString().isNotEmpty).join('\n')),
-              isThreeLine: true),
-            const Divider(),
+            _ContractTile(row: r, scope: scopeLabel(r), onTap: busy ? null : () => openContract(r)),
+            const SizedBox(height: 10),
           ],
           if (offset > 0 || contracts.length == 50) Wrap(spacing: 8, children: [
             TextButton(onPressed: busy || offset == 0 ? null : () {offset -= 50; load();}, child: Text(tr(context,'Previous','السابق'))),
@@ -252,12 +255,15 @@ class _ContractForm extends StatefulWidget {
 class _ContractFormState extends State<_ContractForm> {
   final form = GlobalKey<FormState>();
   final number = TextEditingController(), name = TextEditingController(), value = TextEditingController(), currency = TextEditingController(text:'EGP');
-  String? scope, document, documentName;
-  DateTime? start, end;
+  final original = TextEditingController(), sector = TextEditingController(), project = TextEditingController(), description = TextEditingController(), duration = TextEditingController();
+  final client = TextEditingController(text: 'المصرية للاتصالات');
+  String basis = 'unknown', status = 'unknown', durationUnit = 'months';
+  String? scope, document, documentName, boq, boqName;
+  DateTime? start, end, acceptance;
   @override
   void initState() { super.initState(); scope = widget.scopes.any((s) => s['id'] == widget.initialScope) ? widget.initialScope : null; }
   @override
-  void dispose() { number.dispose(); name.dispose(); value.dispose(); currency.dispose(); super.dispose(); }
+  void dispose() { for (final c in [number,name,value,currency,original,sector,project,description,duration,client]) { c.dispose(); } super.dispose(); }
   String scopeName(String id) {
     final item = widget.scopes.firstWhere((r) => r['id'] == id);
     return tr(context, (item['name_en'] ?? item['name_ar']).toString(), item['name_ar'].toString());
@@ -270,15 +276,27 @@ class _ContractFormState extends State<_ContractForm> {
     final picked = await showDatePicker(context: context, initialDate: (first ? start : end) ?? now, firstDate: DateTime(1900), lastDate: DateTime(2200));
     if (mounted && picked != null) setState(() { if (first) {start = picked;} else {end = picked;} });
   }
-  Future<void> chooseDocument() async {
-    final result = await showDialog<Map<String,dynamic>>(context: context, builder: (context) => _DocumentSearch(api: widget.api, token: widget.token, org: widget.org));
-    if (mounted && result != null) setState(() { document = result['id'] as String; documentName = result['filename'] as String; });
+  Future<void> chooseDocument({bool excel = false}) async {
+    final result = await showDialog<Map<String,dynamic>>(context: context, builder: (context) => _DocumentSearch(api: widget.api, token: widget.token, org: widget.org, excelOnly: excel));
+    if (mounted && result != null) setState(() { if (excel) { boq = result['id'] as String; boqName = result['filename'] as String; } else { document = result['id'] as String; documentName = result['filename'] as String; } });
+  }
+  String? get sectorHint {
+    final normalized = number.text.trim().replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) {
+      final c = m[0]!.codeUnitAt(0);
+      return (c >= 0x6f0 ? c - 0x6f0 : c - 0x660).toString();
+    });
+    if (normalized.length < 3) return null;
+    return const {'232':'Planning / networks','422':'Network implementation','431':'Power','412':'Engineering consulting'}[normalized.substring(0,3)];
+  }
+  Future<void> chooseAcceptance() async {
+    final picked = await showDatePicker(context: context, initialDate: acceptance ?? DateTime.now(), firstDate: DateTime(1900), lastDate: DateTime(2200));
+    if (mounted && picked != null) setState(() => acceptance = picked);
   }
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(tr(context, 'New contract', 'إضافة عقد')),
     content: SizedBox(width: 460, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextFormField(controller: number, maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
+      TextFormField(controller: number, onChanged: (_) => setState(() {}), maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
       FormField<String>(
         initialValue: scope,
         validator: requiredField,
@@ -298,27 +316,47 @@ class _ContractFormState extends State<_ContractForm> {
       ),
       const SizedBox(height: 12),
       TextFormField(controller: name, maxLength: 240, decoration: InputDecoration(labelText: tr(context,'Contract name (optional)','اسم العقد (اختياري)'))),
-      TextFormField(controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Contract value','قيمة العقد'))),
+      TextFormField(controller: client, maxLength: 200, decoration: InputDecoration(labelText: tr(context,'Client','العميل')), validator: requiredField),
+      TextFormField(controller: sector, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Contracting sector','قطاع التعاقد'))),
+      if (sectorHint != null) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
+        onPressed: () => setState(() => sector.text = tr(context,sectorHint!, const {'Planning / networks':'التخطيط والشبكات','Network implementation':'تنفيذ الشبكات','Power':'الباور','Engineering consulting':'الاستشارات الهندسية'}[sectorHint] ?? sectorHint!)),
+        icon: const Icon(Icons.auto_awesome, size: 16), label: Text(tr(context,'Use suggested sector (verify)','استخدم القطاع المقترح بعد التحقق')))),
+      TextFormField(controller: project, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Project type','نوع المشروع'))),
+      TextFormField(controller: original, validator: (v) => v == null || v.trim().isEmpty ? null : money(v), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context,'Original value (if known)','القيمة الأصلية إن كانت معروفة'))),
+      TextFormField(controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Current approved value','القيمة الحالية المعتمدة'))),
       const SizedBox(height: 12),
       TextFormField(controller: currency, maxLength: 3, textCapitalization: TextCapitalization.characters,
         validator: (v) => RegExp(r'^[A-Z]{3}$').hasMatch(v ?? '') ? null : tr(context,'Three-letter currency','رمز عملة من 3 أحرف'), decoration: InputDecoration(labelText: tr(context,'Currency','العملة'))),
+      DropdownButtonFormField<String>(value: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
+        items: [for (final k in ['unknown','before_tax','including_tax']) DropdownMenuItem(value:k, child:Text(_basisLabel(context,k)))], onChanged:(v) => setState(()=>basis=v!)),
+      DropdownButtonFormField<String>(value: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
+        items: [for (final k in ['unknown','draft','active','suspended','completed','cancelled']) DropdownMenuItem(value:k, child:Text(_statusLabel(context,k)))], onChanged:(v) => setState(()=>status=v!)),
+      const SizedBox(height: 12),
+      TextFormField(controller: duration, keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
+        validator:(v) { if(v==null || v.trim().isEmpty) return null; final n=int.tryParse(v); return n!=null && n>0 && n<=36500 ? null : tr(context,'Invalid duration','مدة غير صحيحة'); }),
+      DropdownButtonFormField<String>(value:durationUnit, items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!)),
       Wrap(spacing: 8, children: [
+        OutlinedButton(onPressed: chooseAcceptance, child: Text(date(acceptance) ?? tr(context,'Acceptance date','تاريخ برقية القبول'))),
         OutlinedButton(onPressed: () => chooseDate(true), child: Text(date(start) ?? tr(context,'Start date','تاريخ البداية'))),
         OutlinedButton(onPressed: () => chooseDate(false), child: Text(date(end) ?? tr(context,'End date','تاريخ النهاية'))),
       ]),
       if (start != null && end != null && end!.isBefore(start!)) Text(tr(context,'End date precedes start date','تاريخ النهاية يسبق البداية'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      OutlinedButton.icon(onPressed: chooseDocument, icon: const Icon(Icons.attach_file), label: Text(documentName ?? tr(context,'Link existing document (optional)','ربط مستند موجود (اختياري)'))),
+      OutlinedButton.icon(onPressed: () => chooseDocument(), icon: const Icon(Icons.attach_file), label: Text(documentName ?? tr(context,'Link existing document (optional)','ربط مستند موجود (اختياري)'))),
       if (document != null) TextButton(onPressed: () => setState(() {document = null; documentName = null;}), child: Text(tr(context,'Remove attachment','إزالة المرفق'))),
+      OutlinedButton.icon(onPressed: () => chooseDocument(excel:true), icon:const Icon(Icons.table_chart_outlined), label:Text(boqName ?? tr(context,'Link rate sheet (XLSX)','ربط مقايسة Excel'))),
+      if (boq != null) TextButton(onPressed:()=>setState((){boq=null;boqName=null;}),child:Text(tr(context,'Remove rate sheet','إزالة المقايسة'))),
+      TextFormField(controller:description,maxLength:4000,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Description','الوصف والملاحظات'))),
     ])))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context,'Cancel','إلغاء'))),
       FilledButton(onPressed: () { if (form.currentState!.validate() && !(start != null && end != null && end!.isBefore(start!))) {
-        Navigator.pop(context, {'scope_id': scope, 'contract_number': number.text.trim(), 'name': name.text.trim(), 'contract_value': value.text.trim(), 'currency': currency.text, 'start_date': date(start), 'end_date': date(end), 'document_id': document});
+        Navigator.pop(context, {'scope_id': scope, 'contract_number': number.text.trim(), 'name': name.text.trim(), 'contract_value': value.text.trim(), 'currency': currency.text, 'start_date': date(start), 'end_date': date(end), 'document_id': document,'client_name':client.text.trim(),'sector':sector.text.trim().isEmpty?null:sector.text.trim(),'project_type':project.text.trim().isEmpty?null:project.text.trim(),'original_value':original.text.trim().isEmpty?null:original.text.trim(),'amount_basis':basis,'status':status,'description':description.text.trim(),'acceptance_date':date(acceptance),'duration':int.tryParse(duration.text.trim()),'duration_unit':duration.text.trim().isEmpty?null:durationUnit,'boq_document_id':boq});
       } }, child: Text(tr(context,'Save contract','حفظ العقد')))],
   );
 }
 
 class _DocumentSearch extends StatefulWidget {
-  const _DocumentSearch({required this.api, required this.token, required this.org});
+  const _DocumentSearch({required this.api, required this.token, required this.org, this.excelOnly = false});
+  final bool excelOnly;
   final ContractsApi api;
   final String token, org;
   @override
@@ -338,7 +376,7 @@ class _DocumentSearchState extends State<_DocumentSearch> {
   Future<void> load() async {
     setState(() {busy = true; failed = false; rows = [];});
     try {
-      final result = await widget.api.list(widget.token, widget.org, 'documents', query: {'q': applied, 'offset': '$offset', 'limit':'50'});
+      final result = await widget.api.list(widget.token, widget.org, 'documents', query: {'q': applied, 'offset': '$offset', 'limit':'50', if(widget.excelOnly) 'media_type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       if (mounted) setState(() => rows = result);
     } catch (_) {if (mounted) setState(() => failed = true);}
     finally {if (mounted) setState(() => busy = false);}
@@ -387,4 +425,145 @@ class _ScopeSearchState extends State<_ScopeSearch> {
       actions: [TextButton(onPressed: () => Navigator.pop(context),child: Text(tr(context,'Cancel','إلغاء')))],
     );
   }
+}
+
+String _statusLabel(BuildContext c,String? s) => tr(c, const {'draft':'Draft','active':'Active','suspended':'Suspended','completed':'Completed','cancelled':'Cancelled'}[s] ?? 'Unknown', const {'draft':'مسودة','active':'ساري','suspended':'متوقف','completed':'مكتمل','cancelled':'ملغى'}[s] ?? 'غير محدد');
+String _basisLabel(BuildContext c,String? s)=>tr(c,const {'before_tax':'Before tax','including_tax':'Including tax'}[s]??'Unknown',const {'before_tax':'قبل الضريبة','including_tax':'شامل الضريبة'}[s]??'غير محدد');
+String _unitLabel(BuildContext c,String? s)=>tr(c,const {'days':'Days','months':'Months','years':'Years'}[s]??'',const {'days':'أيام','months':'شهور','years':'سنوات'}[s]??'');
+String _displayMoney(Object? value) {
+  if(value==null) return '—';
+  final parts=value.toString().split('.');
+  final whole=parts.first.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'),(_)=>',');
+  final fraction=parts.length>1?parts[1].replaceFirst(RegExp(r'0+$'),''):'';
+  return fraction.isEmpty?whole:'$whole.$fraction';
+}
+
+class _ContractTile extends StatelessWidget {
+  const _ContractTile({required this.row,required this.scope,required this.onTap});
+  final Map<String,dynamic> row;
+  final String scope;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext c) {
+    final theme=Theme.of(c);
+    final colors=theme.colorScheme;
+    return Card(margin:EdgeInsets.zero, elevation:0, shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10),side:BorderSide(color:colors.outlineVariant)),
+      child:InkWell(borderRadius:BorderRadius.circular(10),onTap:onTap,child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(row['contract_number'].toString(),style:theme.textTheme.labelMedium,textDirection:TextDirection.ltr)),Text(_statusLabel(c,row['status'] as String?),style:theme.textTheme.labelMedium),const SizedBox(width:8),const Icon(Icons.chevron_right,size:18)]),
+        const SizedBox(height:8),
+        Text((row['name']?.toString().isNotEmpty??false)?row['name'].toString():tr(c,'Unnamed contract','عقد بدون اسم'),style:theme.textTheme.titleMedium),
+        Text(scope,style:theme.textTheme.bodySmall),
+        const SizedBox(height:14),
+        Text(tr(c,'Current approved value','القيمة الحالية المعتمدة'),style:theme.textTheme.labelSmall),
+        Text('${_displayMoney(row['contract_value'])} ${row['currency']}',style:theme.textTheme.headlineSmall?.copyWith(color:colors.primary),textDirection:TextDirection.ltr),
+      ]))));
+  }
+}
+
+class _ContractDetail extends StatefulWidget {
+  const _ContractDetail({required this.api,required this.token,required this.org,required this.id});
+  final ContractsApi api;
+  final String token,org,id;
+  @override
+  State<_ContractDetail> createState()=>_ContractDetailState();
+}
+class _ContractDetailState extends State<_ContractDetail> {
+  Map<String,dynamic>? data;
+  bool busy=true,failed=false;
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load() async {
+    setState((){busy=true;failed=false;data=null;});
+    try {
+      final r=await widget.api.request(widget.token,widget.org,'contracts/${widget.id}') as Map<String,dynamic>;
+      if(mounted)setState(()=>data=r);
+    } catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> addAdjustment() async {
+    final body=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_AdjustmentForm(api:widget.api,token:widget.token,org:widget.org));
+    if(!mounted||body==null)return;
+    setState(()=>busy=true);
+    try{
+      final r=await widget.api.request(widget.token,widget.org,'contracts/${widget.id}/adjustments',body:body,post:true) as Map<String,dynamic>;
+      if(mounted)setState(()=>data=r);
+    }catch(_){if(mounted){await load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Unable to confirm save. Review refreshed history before retrying.','تعذر تأكيد الحفظ. راجع السجل بعد تحديثه قبل إعادة المحاولة.'))));}}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  String alertText(BuildContext c,Map a) {
+    final en={'original_unknown':'Original value not recorded','opening_difference':'Opening balance not reconciled','basis_unknown':'Tax basis not specified','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past end date','end_soon':'Contract end approaching'};
+    final ar={'original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','basis_unknown':'الأساس الضريبي غير محدد','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد'};
+    return tr(c,en[a['code']]??'Review required',ar[a['code']]??'يحتاج مراجعة');
+  }
+  @override
+  Widget build(BuildContext c) {
+    final theme=Theme.of(c);
+    final row=(data?['contract'] as Map?)??{};
+    final info=(data?['insights'] as Map?)??{};
+    final events=(data?['adjustments'] as List?)??[];
+    final alerts=(info['alerts'] as List?)??[];
+    return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760,maxHeight:760),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Contract insight','نظرة على العقد'),style:theme.textTheme.titleLarge)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      Expanded(child:failed?Center(child:OutlinedButton(onPressed:busy?null:load,child:Text(tr(c,'Could not load. Retry','تعذر التحميل. أعد المحاولة')))):data==null?const SizedBox():ListView(padding:const EdgeInsets.all(20),children:[
+        Text(row['contract_number'].toString(),style:theme.textTheme.labelMedium),
+        Text(row['name']?.toString()??'',style:theme.textTheme.headlineSmall),
+        Text([row['client_name'],row['sector'],row['project_type'],_statusLabel(c,row['status'] as String?)].where((x)=>x!=null&&x.toString().isNotEmpty).join(' · ')),
+        const SizedBox(height:16),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Current approved value','القيمة الحالية المعتمدة')),
+          Text('${_displayMoney(info['current_value'])} ${row['currency']}',style:theme.textTheme.headlineMedium?.copyWith(color:theme.colorScheme.primary),textDirection:TextDirection.ltr),
+          Text(_basisLabel(c,row['amount_basis'] as String?)),
+          const Divider(),
+          for(final item in [[tr(c,'Original value','القيمة الأصلية'),_displayMoney(info['original_value'])],[tr(c,'Recorded increases','الزيادات المسجلة'),_displayMoney(info['recorded_increases'])],[tr(c,'Recorded decreases','التخفيضات المسجلة'),_displayMoney(info['recorded_decreases'])],[tr(c,'Adjustment count','عدد التعديلات'),info['adjustment_count'].toString()]])
+            Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Text(item[0])),Text(item[1],textDirection:TextDirection.ltr)])),
+        ])),
+        const SizedBox(height:16),
+        Text(tr(c,'Needs attention','يحتاج انتباهك'),style:theme.textTheme.titleMedium),
+        if(alerts.isEmpty) Text(tr(c,'No contract-data alerts in the available checks.','لا توجد تنبيهات في الفحوص المتاحة.')),
+        for(final a in alerts) ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.warning_amber_rounded,color:a['severity']=='high'?theme.colorScheme.error:theme.colorScheme.tertiary),title:Text(alertText(c,a as Map)),subtitle:Text((a['evidence'] as Map).entries.map((e)=>e.key=='days'?tr(c,'Days: ${e.value}','الأيام: ${e.value}'):tr(c,'Difference: ${e.value}','الفرق: ${e.value}')).join(' · '))),
+        const Divider(),
+        Text(tr(c,'Dates & evidence','التواريخ والمستندات'),style:theme.textTheme.titleMedium),
+        for(final item in [[tr(c,'Acceptance date','برقية القبول'),row['acceptance_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'End','النهاية'),row['end_date']],[tr(c,'Stated duration','المدة المسجلة'),row['duration']==null?null:'${row['duration']} ${_unitLabel(c,row['duration_unit'] as String?)}'],[tr(c,'Days to end','الأيام المتبقية'),info['days_to_end']],[tr(c,'Contract document','مستند العقد'),row['document_name']],[tr(c,'Rate sheet','المقايسة'),row['boq_name']]])
+          ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??tr(c,'Not recorded','غير مسجل'))),
+        if(row['description']?.toString().isNotEmpty??false)Text(row['description'].toString()),
+        const Divider(),
+        Row(children:[Expanded(child:Text(tr(c,'Approved adjustments','تعديلات القيمة المعتمدة'),style:theme.textTheme.titleMedium)),OutlinedButton.icon(onPressed:busy||row['amount_basis']=='unknown'||['completed','cancelled'].contains(row['status'])?null:addAdjustment,icon:const Icon(Icons.add),label:Text(tr(c,'Add','إضافة')))]),
+        if(events.isEmpty) Text(tr(c,'No adjustments recorded','لا توجد تعديلات مسجلة')),
+        for(final e in events)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(e['direction']=='increase'?Icons.arrow_upward:Icons.arrow_downward),title:Text('${e['direction']=='increase'?'+':'−'} ${_displayMoney(e['amount'])}'),subtitle:Text('${e['reference']} · ${e['effective_date']}\n${e['reason']}\n${e['document_name']}')),
+        const Divider(),
+        Text(tr(c,'Work orders and claims: not available yet. No financial coverage metrics are assumed.','أوامر التكليف والمستخلصات: غير متاحة بعد. لم تُفترض قيم للتغطية المالية.')),
+        Text(tr(c,'As of ${info['as_of']}','بتاريخ ${info['as_of']}'),style:theme.textTheme.labelSmall),
+      ])),
+    ])));
+  }
+}
+
+class _AdjustmentForm extends StatefulWidget {
+  const _AdjustmentForm({required this.api,required this.token,required this.org});
+  final ContractsApi api;
+  final String token,org;
+  @override
+  State<_AdjustmentForm> createState()=>_AdjustmentFormState();
+}
+class _AdjustmentFormState extends State<_AdjustmentForm> {
+  final key=GlobalKey<FormState>();
+  final amount=TextEditingController(), reference=TextEditingController(), reason=TextEditingController();
+  String direction='increase';
+  DateTime? effective;
+  Map<String,dynamic>? document;
+  @override
+  void dispose(){amount.dispose();reference.dispose();reason.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Record approved adjustment','تسجيل تعديل قيمة معتمد')),
+    content:SizedBox(width:420,child:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(tr(c,'Use the same currency and tax basis as the contract. Only record an approved amendment not already included.','استخدم نفس عملة وأساس العقد الضريبي. سجل تعديلًا معتمدًا وغير مضاف سابقًا فقط.')),
+      DropdownButtonFormField<String>(value:direction,items:[DropdownMenuItem(value:'increase',child:Text(tr(c,'Increase','زيادة'))),DropdownMenuItem(value:'decrease',child:Text(tr(c,'Decrease','تخفيض')))],onChanged:(v)=>setState(()=>direction=v!)),
+      TextFormField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Amount','المبلغ')),validator:(v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v??'')&&(double.tryParse(v!)??0)>0?null:tr(c,'Invalid amount','مبلغ غير صحيح')),
+      TextFormField(controller:reference,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Official reference','مرجع التعديل')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
+      TextFormField(controller:reason,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Reason','السبب')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
+      OutlinedButton(onPressed:()async{final x=await showDatePicker(context:c,initialDate:effective??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime.now());if(mounted&&x!=null)setState(()=>effective=x);},child:Text(effective?.toIso8601String().split('T').first??tr(c,'Effective date','تاريخ السريان'))),
+      OutlinedButton.icon(onPressed:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>document=x);},icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Supporting document','المستند المؤيد'))),
+    ])))),
+    actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:effective==null||document==null?null:(){if(key.currentState!.validate())Navigator.pop(c,{'direction':direction,'amount':amount.text,'reference':reference.text.trim(),'reason':reason.text.trim(),'effective_date':effective!.toIso8601String().split('T').first,'document_id':document!['id']});},child:Text(tr(c,'Record adjustment','تسجيل التعديل')))]);
 }
