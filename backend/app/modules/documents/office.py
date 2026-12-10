@@ -21,6 +21,8 @@ def valid_office(data: bytes, media: str) -> bool:
             entries = package.infolist()
             names = set()
             total = 0
+            entry_limit = (128 if media == XLSX else 25) * 1024 * 1024
+            total_limit = (256 if media == XLSX else 64) * 1024 * 1024
             if len(entries) > 2000:
                 return False
             for entry in entries:
@@ -28,14 +30,14 @@ def valid_office(data: bytes, media: str) -> bool:
                 path = PurePosixPath(name)
                 if (name in names or path.is_absolute() or ".." in path.parts
                     or "\\" in name or ":" in name or entry.flag_bits & 1
-                    or entry.file_size > 25 * 1024 * 1024):
+                    or entry.file_size > entry_limit):
                     return False
                 names.add(name)
                 total += entry.file_size
                 lower = name.lower()
                 if any(part in lower for part in ("vbaproject", "/activex/", "/embeddings/")):
                     return False
-            if total > 64 * 1024 * 1024:
+            if total > total_limit:
                 return False
             main, content_type = MAIN[media]
             if not {main, "[Content_Types].xml", "_rels/.rels"} <= names:

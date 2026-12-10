@@ -59,7 +59,7 @@ enum Copy {
   documentOwnerOnly('Document access is currently limited to the owner.', 'الوصول للمستندات متاح لمالك الشركة حاليًا.'),
   uploadDocument('Upload file', 'رفع ملف'),
   downloadDocument('Download file', 'تحميل الملف'),
-  documentLimits('PDF, images, DOCX, XLSX · 10 MiB/file', 'PDF والصور وDOCX وXLSX · 10 ميجابايت للملف'),
+  documentLimits('PDF, images, DOCX · 10 MiB; XLSX · 32 MiB', 'PDF والصور وDOCX حتى 10 ميجابايت؛ XLSX حتى 32 ميجابايت'),
   documentsEmpty('No documents yet', 'لا توجد مستندات بعد'),
   documentsEmptyHint('Upload a file to start your private document register.', 'ارفع ملفًا لبدء سجل المستندات الخاص بالشركة.'),
   documentDenied('Document not found or access changed. Refresh the list.', 'المستند غير موجود أو تغيرت صلاحية الوصول. حدّث القائمة.'),

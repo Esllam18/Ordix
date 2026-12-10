@@ -11,7 +11,7 @@ class HttpDocumentsRepository implements DocumentsRepository {
   Uri _uri(String org, [String tail = '']) =>
     base.resolve('/api/v1/organizations/${Uri.encodeComponent(org)}/documents$tail');
 
-  Future<http.Response> _request(String method, Uri uri, String token, {Uint8List? data, Map<String, Object?>? json}) async {
+  Future<http.Response> _request(String method, Uri uri, String token, {Uint8List? data, Map<String, Object?>? json, int maxResponseBytes = maxDocumentBytes}) async {
     final request = http.Request(method, uri);
     request.headers['Authorization'] = 'Bearer $token';
     if (data != null) {
@@ -30,7 +30,7 @@ class HttpDocumentsRepository implements DocumentsRepository {
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response.stream) {
-        if (bytes.length + chunk.length > maxDocumentBytes) {
+        if (bytes.length + chunk.length > maxResponseBytes) {
           throw const DocumentFailure(413);
         }
         bytes.add(chunk);
@@ -86,7 +86,7 @@ class HttpDocumentsRepository implements DocumentsRepository {
 
   @override
   Future<Uint8List> versionContent(String token, String org, String id, DocumentVersion version) async {
-    final res = await _request('GET', _uri(org, '${_doc(id)}/versions/${version.number}/content'), token);
+    final res = await _request('GET', _uri(org, '${_doc(id)}/versions/${version.number}/content'), token, maxResponseBytes: version.size <= maxXlsxBytes ? version.size : maxXlsxBytes);
     if (res.bodyBytes.length != version.size) throw const DocumentFailure(503);
     return res.bodyBytes;
   }
@@ -111,7 +111,7 @@ class HttpDocumentsRepository implements DocumentsRepository {
   @override
   Future<Uint8List> download(String token, String org, DocumentRecord document) async {
     final response = await _request('GET',
-      _uri(org, '/${Uri.encodeComponent(document.id)}/content'), token);
+      _uri(org, '/${Uri.encodeComponent(document.id)}/content'), token, maxResponseBytes: document.size <= maxXlsxBytes ? document.size : maxXlsxBytes);
     if (response.bodyBytes.length != document.size) throw const DocumentFailure(503);
     return response.bodyBytes;
   }

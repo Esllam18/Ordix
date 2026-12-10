@@ -1,4 +1,6 @@
 from datetime import datetime
+import asyncio
+from contextlib import asynccontextmanager
 from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -11,7 +13,7 @@ from app.core.database import get_engine
 from app.modules.identity.domain import User
 from app.modules.identity.router import current_user
 from .application import DocumentService
-from .domain import MAX_BYTES, DocumentDenied, DocumentMissing, DocumentInvalid
+from .domain import MAX_BYTES, upload_limit, DocumentDenied, DocumentMissing, DocumentInvalid
 from .repository import SqlDocumentsRepository
 from .storage_config import storage_router
 from .preview import image_preview
@@ -19,6 +21,20 @@ from .pdf_preview import pdf_preview
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["documents"])
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+# Bound simultaneous in-memory uploads per API process (not a distributed rate limiter).
+_upload_slots = asyncio.Semaphore(2)
+
+
+@asynccontextmanager
+async def upload_slot():
+    try:
+        await asyncio.wait_for(_upload_slots.acquire(), timeout=5)
+    except TimeoutError:
+        raise HTTPException(503, "Upload capacity busy; retry later", headers=HEADERS) from None
+    try:
+        yield
+    finally:
+        _upload_slots.release()
 
 
 class DocumentResponse(BaseModel):
@@ -75,9 +91,10 @@ async def upload(organization_id: UUID, request: Request, response: Response,
                  user: User = Depends(current_user), svc: DocumentService = Depends(service)):
     org = str(organization_id)
     await run_in_threadpool(execute, lambda: svc.authorize_upload(user.id, org))
-    body = await read_upload_body(request)
-    response.headers.update(HEADERS)
-    return await run_in_threadpool(execute, lambda: svc.upload(user.id, org, filename, body, str(folder_id) if folder_id else None))
+    async with upload_slot():
+        body = await read_upload_body(request, upload_limit(filename))
+        response.headers.update(HEADERS)
+        return await run_in_threadpool(execute, lambda: svc.upload(user.id, org, filename, body, str(folder_id) if folder_id else None))
 
 
 @router.get("/{document_id}/content")
@@ -106,13 +123,17 @@ def preview(organization_id: UUID, document_id: UUID,
     return Response(execute(generate), media_type="image/jpeg", headers=HEADERS)
 
 
-async def read_upload_body(request: Request) -> bytes:
+async def read_upload_body(request: Request, limit: int = MAX_BYTES) -> bytes:
     # Raw bounded request; reject oversized streaming bodies even without Content-Length.
     if request.headers.get("content-type", "").split(";")[0].lower() != "application/octet-stream":
         raise HTTPException(415, "Expected binary body", headers=HEADERS)
     body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "File exceeds 10 MiB", headers=HEADERS)
-        body.extend(chunk)
+    try:
+        async with asyncio.timeout(120):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > limit:
+                    raise HTTPException(413, f"File exceeds {limit // (1024 * 1024)} MiB", headers=HEADERS)
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(408, 'Upload timed out', headers=HEADERS) from None
     return bytes(body)

@@ -17,12 +17,13 @@ class BatchFile {
 class DocumentPicker {
   static const extensions = ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx'];
   Future<PickedDocument> _read(PlatformFile file) async {
-    if (file.size <= 0 || file.size > maxDocumentBytes) throw const DocumentFailure(413);
+    final limit = documentUploadLimit(file.name);
+    if (file.size <= 0 || file.size > limit) throw const DocumentFailure(413);
     final stream = file.readStream;
     if (stream == null) throw const DocumentFailure(503);
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in stream) {
-      if (bytes.length + chunk.length > maxDocumentBytes) throw const DocumentFailure(413);
+      if (bytes.length + chunk.length > limit) throw const DocumentFailure(413);
       bytes.add(chunk);
     }
     if (bytes.length != file.size) throw const DocumentFailure(503);

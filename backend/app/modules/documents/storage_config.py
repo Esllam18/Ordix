@@ -6,7 +6,7 @@ from uuid import UUID
 
 from dotenv import load_dotenv
 from app.core.database import ROOT
-from .domain import MAX_BYTES
+from .domain import MAX_OBJECT_BYTES
 from .storage import LocalStorage
 
 
@@ -21,7 +21,7 @@ class R2Storage:
 
     def put(self, org, obj, data):
         from botocore.exceptions import BotoCoreError, ClientError
-        if not 0 < len(data) <= MAX_BYTES:
+        if not 0 < len(data) <= MAX_OBJECT_BYTES:
             raise OSError("Invalid object size")
         try:
             self.client.put_object(Bucket=self.bucket, Key=self.key(org, obj),
@@ -36,9 +36,9 @@ class R2Storage:
             response = self.client.get_object(Bucket=self.bucket, Key=self.key(org, obj))
             stream = response["Body"]
             try:
-                if not 0 < response["ContentLength"] <= MAX_BYTES:
+                if not 0 < response["ContentLength"] <= MAX_OBJECT_BYTES:
                     raise OSError("Invalid stored object size")
-                data = stream.read(MAX_BYTES + 1)
+                data = stream.read(MAX_OBJECT_BYTES + 1)
                 if len(data) != response["ContentLength"]:
                     raise OSError("Incomplete object")
                 return data

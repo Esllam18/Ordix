@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from app.core.database import ROOT, get_engine, database_url, expected_migration_heads
-from .domain import MAX_BYTES
+from .domain import MAX_OBJECT_BYTES
 from .storage_config import storage_router
 
 
@@ -95,7 +95,7 @@ def verify_backup(root):
     for row in manifest["objects"]:
         org, obj = row["organization_id"], row["object_id"]
         path = object_path(root, org, obj)
-        if (org, obj) in seen or not 0 < row["size_bytes"] <= MAX_BYTES:
+        if (org, obj) in seen or not 0 < row["size_bytes"] <= MAX_OBJECT_BYTES:
             raise ValueError("Invalid backup manifest")
         seen.add((org, obj))
         if path.stat().st_size != row["size_bytes"] or digest(path) != row["sha256"]:

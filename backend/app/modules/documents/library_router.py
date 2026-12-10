@@ -10,7 +10,8 @@ from app.modules.identity.domain import User
 from app.modules.identity.router import current_user
 from .library import LibraryRepository
 from .storage_config import storage_router
-from .router import HEADERS, execute, read_upload_body
+from .router import HEADERS, execute, read_upload_body, upload_slot
+from .domain import upload_limit
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["document library"])
 
@@ -58,10 +59,11 @@ async def add_version(organization_id: UUID, document_id: UUID, request: Request
                       repo: LibraryRepository = Depends(library)):
     org = str(organization_id)
     await run_in_threadpool(execute, lambda: repo.authorize(user.id, org, "documents.upload"))
-    data = await read_upload_body(request)
-    response.headers.update(HEADERS)
-    number = await run_in_threadpool(execute, lambda: repo.add_version(user.id, org, str(document_id), filename, data))
-    return {"number": number}
+    async with upload_slot():
+        data = await read_upload_body(request, upload_limit(filename))
+        response.headers.update(HEADERS)
+        number = await run_in_threadpool(execute, lambda: repo.add_version(user.id, org, str(document_id), filename, data))
+        return {"number": number}
 
 
 @router.get("/{document_id}/versions/{number}/content")

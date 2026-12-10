@@ -5,6 +5,13 @@ import unicodedata
 from .office import DOCX, XLSX, valid_office
 
 MAX_BYTES = 10 * 1024 * 1024
+MAX_XLSX_BYTES = 32 * 1024 * 1024
+MAX_OBJECT_BYTES = MAX_XLSX_BYTES
+
+
+def upload_limit(filename: str) -> int:
+    return MAX_XLSX_BYTES if filename.lower().endswith('.xlsx') else MAX_BYTES
+
 TYPES = {".pdf": "application/pdf", ".png": "image/png",
          ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".docx": DOCX, ".xlsx": XLSX}
 
@@ -45,7 +52,7 @@ def validate_file(name: str, data: bytes) -> str:
         raise DocumentInvalid()
     suffix = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     media_type = TYPES.get(suffix)
-    if not media_type or not 0 < len(data) <= MAX_BYTES:
+    if not media_type or not 0 < len(data) <= upload_limit(name):
         raise DocumentInvalid()
     if media_type in (DOCX, XLSX):
         if not valid_office(data, media_type):

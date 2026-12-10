@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 const maxDocumentBytes = 10 * 1024 * 1024;
+const maxXlsxBytes = 32 * 1024 * 1024;
+int documentUploadLimit(String name) => name.toLowerCase().endsWith('.xlsx') ? maxXlsxBytes : maxDocumentBytes;
 
 class DocumentRecord {
   const DocumentRecord({required this.id, required this.name, required this.mediaType,

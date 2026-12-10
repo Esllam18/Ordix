@@ -43,7 +43,7 @@ def test_r2_rejects_oversized_and_short_reads():
         storage.read(org, obj)
     assert body.closed
     body = BytesIO(b"x")
-    client.get_object.return_value = {"Body": body, "ContentLength": 10 * 1024 * 1024 + 1}
+    client.get_object.return_value = {"Body": body, "ContentLength": 32 * 1024 * 1024 + 1}
     with pytest.raises(OSError):
         storage.read(org, obj)
     assert body.closed

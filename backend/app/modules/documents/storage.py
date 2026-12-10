@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 import os
 
-from .domain import MAX_BYTES
+from .domain import MAX_OBJECT_BYTES
 
 
 class LocalStorage:
@@ -14,6 +14,8 @@ class LocalStorage:
         return self.root / str(UUID(organization_id)) / str(UUID(document_id))
 
     def put(self, organization_id: str, document_id: str, data: bytes) -> None:
+        if not 0 < len(data) <= MAX_OBJECT_BYTES:
+            raise OSError('Invalid object size')
         path = self._path(organization_id, document_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(path.name + "." + uuid4().hex + ".tmp")
@@ -30,7 +32,7 @@ class LocalStorage:
 
     def read(self, organization_id: str, document_id: str) -> bytes:
         with self._path(organization_id, document_id).open("rb") as stream:
-            data = stream.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
+            data = stream.read(MAX_OBJECT_BYTES + 1)
+        if len(data) > MAX_OBJECT_BYTES:
             raise OSError("Stored object exceeds maximum size")
         return data
