@@ -104,7 +104,7 @@ def remove_area_link(organization_id: UUID, body: AreaLinkInput, response: Respo
     return run(response,lambda:repo.remove_area_link(user.id,str(organization_id),str(body.scope_id),str(body.area_id)))
 
 
-from .work_order_domain import WorkOrderInput
+from .work_order_domain import WorkOrderInput, WorkOrderAdjustment, WorkOrderTransition
 from .work_order_repository import WorkOrderRepository
 
 
@@ -127,3 +127,18 @@ def preview_order(organization_id: UUID,body: WorkOrderInput,response: Response,
 @router.post("/work-orders",status_code=201)
 def create_order(organization_id: UUID,body: WorkOrderInput,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
     return run(response,lambda:repo.create_order(user.id,str(organization_id),body))
+
+
+@router.get("/work-orders/{order_id}")
+def order_detail(organization_id: UUID,order_id: UUID,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.order_detail(user.id,str(organization_id),str(order_id)))
+
+
+@router.post("/work-orders/{order_id}/adjustments",status_code=201)
+def order_adjustment(organization_id: UUID,order_id: UUID,body: WorkOrderAdjustment,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.adjust_order(user.id,str(organization_id),str(order_id),body))
+
+
+@router.post("/work-orders/{order_id}/status")
+def order_transition(organization_id: UUID,order_id: UUID,body: WorkOrderTransition,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
+    return run(response,lambda:repo.transition_order(user.id,str(organization_id),str(order_id),body))

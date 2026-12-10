@@ -51,3 +51,19 @@ class WorkOrderInput(BaseModel):
         if self.status == "issued" and not self.issue_date:
             raise ValueError("Issued work order requires issue date")
         return self
+
+
+from .domain import AdjustmentInput
+
+
+class WorkOrderAdjustment(AdjustmentInput):
+    expected_revision: Annotated[int,Field(ge=0)]
+
+
+class WorkOrderTransition(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    expected_revision: Annotated[int,Field(ge=0)]
+    target: Literal["issued","completed","cancelled"]
+    effective_date: date
+    reason: Notes
+    document_id: UUID | None = None

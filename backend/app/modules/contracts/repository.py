@@ -11,6 +11,7 @@ from app.modules.organizations.team_domain import TeamMissing, TeamConflict
 from .insights import contract_insights
 from .timing import suggested_end
 from .portfolio import portfolio_summary
+from .allocation import allocation
 
 
 class ContractRepository(SqlTeamRepository):
@@ -146,6 +147,8 @@ class ContractRepository(SqlTeamRepository):
             "WHERE a.organization_id=:org AND a.contract_id=:id ORDER BY a.effective_date DESC,a.created_at DESC,a.id"
         ), {"org":org,"id":contract_id}).mappings()]
         insights = contract_insights(row, adjustments, datetime.now(ZoneInfo("Africa/Cairo")).date())
+        orders=c.execute(text("SELECT status,current_value,currency,amount_basis FROM work_orders WHERE organization_id=:org AND contract_id=:id"),{"org":org,"id":contract_id}).mappings().all()
+        insights["po_metrics"]=allocation(row,orders)
         coverage = ContractRepository._coverage(c,org,contract_id)
         candidate = suggested_end(row["start_date"],row["duration"],row["duration_unit"],row["end_convention"])
         insights["suggested_end"] = candidate.isoformat() if candidate else None
@@ -280,7 +283,11 @@ class ContractRepository(SqlTeamRepository):
                 "FROM contract_adjustments WHERE organization_id=:org GROUP BY contract_id) a ON a.contract_id=t.id "
                 "WHERE t.organization_id=:org ORDER BY t.id"
             ),{"org":org}).mappings().all()
-            return portfolio_summary(rows,datetime.now(ZoneInfo("Africa/Cairo")).date())
+            from collections import defaultdict
+            by_contract=defaultdict(list)
+            for order in c.execute(text("SELECT contract_id,status,current_value,currency,amount_basis FROM work_orders WHERE organization_id=:org"),{"org":org}).mappings():
+                by_contract[order["contract_id"]].append(order)
+            return portfolio_summary(rows,datetime.now(ZoneInfo("Africa/Cairo")).date(),by_contract)
 
 
     def remove_area_link(self,actor,org,scope_id,area_id):
