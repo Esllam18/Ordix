@@ -1400,6 +1400,7 @@ class _ClaimsRegister extends StatefulWidget{
 class _ClaimsRegisterState extends State<_ClaimsRegister>{
   final search=TextEditingController();
   List<Map<String,dynamic>> rows=[];
+  Map<String,dynamic>? pipeline;
   int offset=0;
   String query='';
   bool busy=true,failed=false;
@@ -1409,10 +1410,11 @@ class _ClaimsRegisterState extends State<_ClaimsRegister>{
   void dispose(){search.dispose();super.dispose();}
   Future<void> load()async{
     if(!mounted)return;
-    setState((){busy=true;failed=false;rows=[];});
+    setState((){busy=true;failed=false;rows=[];pipeline=null;});
     try{
       final result=await widget.api.list(widget.token,widget.org,'claims',query:{'q':query,'offset':'$offset','limit':'50',if(widget.order!=null)'work_order_id':widget.order!['id'].toString()});
-      if(mounted)setState(()=>rows=result);
+      final summary=await widget.api.request(widget.token,widget.org,'claim-pipeline',query:{if(widget.order!=null)'work_order_id':widget.order!['id'].toString()}) as Map<String,dynamic>;
+      if(mounted)setState((){rows=result;pipeline=summary;});
     }catch(_){if(mounted)setState(()=>failed=true);}finally{if(mounted)setState(()=>busy=false);}
   }
   Future<void> add()async{
@@ -1429,14 +1431,20 @@ class _ClaimsRegisterState extends State<_ClaimsRegister>{
       Row(children:[Expanded(child:SignalPageHeading(path:tr(c,'WORKSPACE / CLAIMS','مساحة العمل / المستخلصات'),title:tr(c,'Claims','المستخلصات'),subtitle:widget.order?['number']?.toString()??tr(c,'Internal / sub-invoices','الفواتير الداخلية والفرعية'))),if(widget.onClose!=null)IconButton(onPressed:widget.onClose,icon:const Icon(Icons.close))]),
       Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'New claim','مستخلص جديد'))),OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث'))),OutlinedButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ClaimWorkflowReference(api:widget.api,token:widget.token,org:widget.org)),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Approval workflow','دورة الاعتماد')))]),
       const SizedBox(height:16),
+      if(pipeline!=null)...[
+        Wrap(spacing:8,runSpacing:8,children:[for(final phase in pipeline!['phases'] as List)Chip(label:Text('${phase['name']} · ${phase['count']}'))]),
+        Text(tr(c,'Overdue: ${pipeline!['overdue']} · Follow-up due: ${pipeline!['follow_up_due']} · Untracked: ${pipeline!['untracked']}','متأخر: ${pipeline!['overdue']} · متابعة مستحقة: ${pipeline!['follow_up_due']} · مرحلة غير محددة: ${pipeline!['untracked']}')),
+      ],
       TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Claim, PO or contract number','رقم المستخلص أو التكليف أو العقد'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.arrow_forward)))),
       if(busy)const LinearProgressIndicator(),
       if(failed)Text(tr(c,'Unable to load claims. Refresh to retry.','تعذر تحميل المستخلصات. حدّث للمحاولة.')),
       if(!busy&&!failed&&rows.isEmpty)SignalPanel(child:Text(tr(c,'No claims yet. Select the work order to begin.','لا توجد مستخلصات بعد. اختر أمر التكليف للبدء.'))),
       const SizedBox(height:12),
-      for(final r in rows)Padding(padding:const EdgeInsets.only(bottom:10),child:Card(elevation:0,child:InkWell(onTap:()=>showDialog<void>(context:c,builder:(_)=>_ClaimDetail(row:r)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text(r['number'].toString(),style:theme.textTheme.titleMedium)),Text(_claimStatus(c,r['status']))]),
-        Text('${r['po_number']} · ${r['contract_number']} · ${r['claim_date']}'),
+      for(final r in rows)Padding(padding:const EdgeInsets.only(bottom:10),child:Card(elevation:0,child:InkWell(onTap:()async{await showDialog<void>(context:c,builder:(_)=>_ClaimTrackingDetail(api:widget.api,token:widget.token,org:widget.org,id:r['id'] as String));if(mounted)await load();},child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(r['number']?.toString()??tr(c,'Number pending','رقم غير محدد'),style:theme.textTheme.titleMedium)),Text(_claimStatus(c,r['status']))]),
+        Text('${r['po_number']} · ${r['contract_number']} · ${r['claim_date']??'—'}'),
+        Text(r['tracking']?['stage']?['name_ar']?.toString()??tr(c,'Stage not set','مرحلة غير محددة')),
+        if(r['tracking']?['overdue']==true)Text(tr(c,'Overdue','متأخر'),style:TextStyle(color:theme.colorScheme.error)),
         Text([r['claim_type'],r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · ')),
         const SizedBox(height:12),
         Text(tr(c,'Including tax','شامل الضريبة'),style:theme.textTheme.labelSmall),
@@ -1481,7 +1489,8 @@ class _ClaimPoPickerState extends State<_ClaimPoPicker>{
 }
 
 class _ClaimEditor extends StatefulWidget{
-  const _ClaimEditor({required this.api,required this.token,required this.org,required this.order});
+  const _ClaimEditor({required this.api,required this.token,required this.org,required this.order,this.existing});
+  final Map<String,dynamic>? existing;
   final ContractsApi api;
   final String token,org;
   final Map<String,dynamic> order;
@@ -1493,11 +1502,14 @@ class _ClaimEditorState extends State<_ClaimEditor>{
   final number=TextEditingController(),net=TextEditingController(),tax=TextEditingController(),gross=TextEditingController(),notes=TextEditingController(),reason=TextEditingController(),claimType=TextEditingController();
   List<Map<String,dynamic>> types=[];
   @override
-  void initState(){super.initState();loadTypes();}
+  void initState(){super.initState();final r=widget.existing;if(r!=null){number.text=r['number']?.toString()??'';claimType.text=r['claim_type']?.toString()??'';gross.text=r['gross_value']?.toString()??'';net.text=r['net_value']?.toString()??'';tax.text=r['tax_value']?.toString()??'';split=r['net_value']!=null;claimDate=DateTime.tryParse(r['claim_date']?.toString()??'');start=DateTime.tryParse(r['period_start']?.toString()??'');end=DateTime.tryParse(r['period_end']?.toString()??'');notes.text=r['notes']?.toString()??'';if(r['document_id']!=null)document={'id':r['document_id'],'filename':trFallback};}loadTypes();}
+  static const trFallback='Linked document / مستند مرتبط';
+  final changeReason=TextEditingController();
+  String get path=>widget.existing==null?'claims':'claims/${widget.existing!['id']}/draft';
   Future<void> loadTypes()async{
     try{final r=await widget.api.request(widget.token,widget.org,'claim-types') as Map<String,dynamic>;if(mounted)setState(()=>types=(r['types'] as List).cast<Map<String,dynamic>>());}catch(_){/* Custom input remains available. */}
   }
-  DateTime claimDate=DateTime.now();
+  DateTime? claimDate;
   DateTime? start,end;
   Map<String,dynamic>? document,report;
   Map<String,Object?>? reviewed;
@@ -1505,7 +1517,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
   String? error;
   bool busy=false,split=false,uncertain=false;
   @override
-  void dispose(){for(final x in [number,net,tax,gross,notes,reason,claimType]){x.dispose();}super.dispose();}
+  void dispose(){for(final x in [number,net,tax,gross,notes,reason,claimType,changeReason]){x.dispose();}super.dispose();}
   String? date(DateTime? d)=>d?.toIso8601String().split('T').first;
   String? amount(String? v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim()??'')?null:tr(context,'Invalid amount','مبلغ غير صحيح');
   Future<void> pickDate(String key)async{
@@ -1514,10 +1526,10 @@ class _ClaimEditorState extends State<_ClaimEditor>{
   }
   Future<void> preview()async{
     if(!form.currentState!.validate())return;
-    final body=<String,Object?>{'work_order_id':widget.order['id'],'number':number.text.trim(),'claim_type':claimType.text.trim().isEmpty?null:claimType.text.trim(),'claim_date':date(claimDate),'period_start':date(start),'period_end':date(end),'net_value':split?net.text.trim():null,'tax_value':split?tax.text.trim():null,'gross_value':gross.text.trim(),'status':status,'document_id':document?['id'],'notes':notes.text.trim().isEmpty?null:notes.text.trim()};
+    final body=<String,Object?>{'work_order_id':widget.order['id'],'number':number.text.trim().isEmpty?null:number.text.trim(),'claim_type':claimType.text.trim().isEmpty?null:claimType.text.trim(),'claim_date':date(claimDate),'period_start':date(start),'period_end':date(end),'net_value':split?net.text.trim():null,'tax_value':split?tax.text.trim():null,'gross_value':gross.text.trim().isEmpty?null:gross.text.trim(),'status':status,'document_id':document?['id'],'notes':notes.text.trim().isEmpty?null:notes.text.trim(),if(widget.existing!=null)'expected_revision':widget.existing!['revision'],if(widget.existing!=null)'reason':changeReason.text.trim()};
     setState((){busy=true;error=null;});
     try{
-      final r=await widget.api.request(widget.token,widget.org,'claims/preview',body:body,post:true) as Map<String,dynamic>;
+      final r=await widget.api.request(widget.token,widget.org,'$path/preview',body:body,post:true) as Map<String,dynamic>;
       if(mounted)setState((){reviewed=body;report=r;});
     }catch(e){if(mounted)setState(()=>error=e is ContractFailure&&e.status==422?tr(context,'Check amounts: before-tax value plus tax must equal total, and work-period dates must be valid.','راجع القيم: قبل الضريبة + الضريبة = الإجمالي، وتحقق من تواريخ الفترة.'):tr(context,'Could not review. Check the record and connection.','تعذرت المراجعة. تحقق من البيانات والاتصال.'));}
     finally{if(mounted)setState(()=>busy=false);}
@@ -1526,7 +1538,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
     if(busy||report==null||reviewed==null)return;
     setState((){busy=true;error=null;});
     try{
-      await widget.api.request(widget.token,widget.org,'claims',body:{...reviewed!,'review_token':report!['review_token'],'review_reason':reason.text.trim().isEmpty?null:reason.text.trim()},post:true);
+      await widget.api.request(widget.token,widget.org,path,body:{...reviewed!,'review_token':report!['review_token'],'review_reason':reason.text.trim().isEmpty?null:reason.text.trim()},post:true);
       if(mounted)Navigator.pop(context,true);
     }catch(e){
       if(mounted)setState((){
@@ -1551,12 +1563,12 @@ class _ClaimEditorState extends State<_ClaimEditor>{
       if(busy)const LinearProgressIndicator(),
       if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
       if(r==null)Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextFormField(controller:number,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Claim code','رقم المستخلص')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
+        TextFormField(controller:number,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Claim code','رقم المستخلص')),validator:(v)=>status=='issued'&&(v==null||v.trim().isEmpty)?tr(c,'Required for issue','مطلوب عند الإصدار'):null),
         TextFormField(controller:claimType,enabled:!busy,maxLength:120,decoration:InputDecoration(labelText:tr(c,'Claim type (or enter custom)','نوع المستخلص أو نوع مخصص'))),
         if(types.isNotEmpty)Wrap(spacing:6,runSpacing:4,children:[for(final x in types)ActionChip(label:Text(tr(c,x['en'].toString(),x['ar'].toString())+(x['source']=='suggested'?tr(c,' (suggested)',' (مقترح)'):'')),onPressed:busy?null:()=>claimType.text=x['ar'].toString())]),
         DropdownButtonFormField<String>(value:status,items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_claimStatus(c,x)))],onChanged:busy?null:(v)=>setState(()=>status=v!)),
-        Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pickDate('claim'),child:Text(tr(c,'Claim: ${date(claimDate)}','المستخلص: ${date(claimDate)}'))),OutlinedButton(onPressed:busy?null:()=>pickDate('start'),child:Text(date(start)??tr(c,'Period start','بداية الفترة'))),OutlinedButton(onPressed:busy?null:()=>pickDate('end'),child:Text(date(end)??tr(c,'Period end','نهاية الفترة')))]),
-        TextFormField(controller:gross,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Total including tax','المبلغ شامل الضريبة'))),
+        Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pickDate('claim'),child:Text(date(claimDate)??tr(c,'Claim date (when known)','تاريخ المستخلص عند توفره'))),OutlinedButton(onPressed:busy?null:()=>pickDate('start'),child:Text(date(start)??tr(c,'Period start','بداية الفترة'))),OutlinedButton(onPressed:busy?null:()=>pickDate('end'),child:Text(date(end)??tr(c,'Period end','نهاية الفترة')))]),
+        TextFormField(controller:gross,enabled:!busy,validator:(v)=>status=='draft'&&!split&&(v==null||v.trim().isEmpty)?null:amount(v),keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Total including tax','المبلغ شامل الضريبة'))),
         SwitchListTile(contentPadding:EdgeInsets.zero,value:split,onChanged:busy?null:(v)=>setState(()=>split=v),title:Text(tr(c,'Tax split available','تفاصيل الضريبة متاحة'))),
         if(split)...[
           TextFormField(controller:net,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Before tax','قبل الضريبة'))),
@@ -1565,6 +1577,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
         OutlinedButton.icon(onPressed:busy?null:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>document=x);},icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Link claim PDF/image/Excel','ربط صورة المستخلص أو PDF أو Excel'))),
         if(document!=null)TextButton(onPressed:busy?null:()=>setState(()=>document=null),child:Text(tr(c,'Remove attachment','إزالة المرفق'))),
         TextField(controller:notes,enabled:!busy,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Notes','ملاحظات'))),
+        if(widget.existing!=null)TextFormField(controller:changeReason,enabled:!busy,maxLength:4000,validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null,decoration:InputDecoration(labelText:tr(c,'Reason for change','سبب التعديل'))),
       ]))else...[
         const SizedBox(height:12),
         Text(tr(c,'If this claim is issued','في حالة إصدار هذا المستخلص'),style:theme.textTheme.titleMedium),
@@ -1636,4 +1649,152 @@ class _ClaimWorkflowReferenceState extends State<_ClaimWorkflowReference> {
       ],
     ])),
     actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
+}
+
+
+class _ClaimTrackingDetail extends StatefulWidget{
+  const _ClaimTrackingDetail({required this.api,required this.token,required this.org,required this.id});
+  final ContractsApi api;
+  final String token,org,id;
+  @override
+  State<_ClaimTrackingDetail> createState()=>_ClaimTrackingDetailState();
+}
+class _ClaimTrackingDetailState extends State<_ClaimTrackingDetail>{
+  Map<String,dynamic>? data;
+  bool busy=true;
+  String? error;
+  String get path=>'claims/${widget.id}';
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load()async{
+    setState((){busy=true;error=null;data=null;});
+    try{final r=await widget.api.request(widget.token,widget.org,path) as Map<String,dynamic>;if(mounted)setState(()=>data=r);}
+    catch(_){if(mounted)setState(()=>error=tr(context,'Unable to load','تعذر التحميل'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> edit()async{
+    final saved=await showDialog<bool>(context:context,barrierDismissible:false,builder:(_)=>_ClaimEditor(api:widget.api,token:widget.token,org:widget.org,order:Map<String,dynamic>.from(data!['order'] as Map),existing:Map<String,dynamic>.from(data!['claim'] as Map)));
+    if(mounted&&saved==true)await load();
+  }
+  Future<void> action(String kind)async{
+    final row=Map<String,dynamic>.from(data!['claim'] as Map);
+    final body=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_ClaimActionForm(api:widget.api,token:widget.token,org:widget.org,row:row,kind:kind));
+    if(body==null||!mounted)return;
+    setState((){busy=true;error=null;});
+    try{
+      final r=await widget.api.request(widget.token,widget.org,'$path/${kind=='tracking'?'tracking':'workflow'}',body:{...body,'expected_revision':row['revision']},post:true) as Map<String,dynamic>;
+      if(mounted)setState(()=>data=r);
+    }catch(_){if(mounted){await load();if(mounted)setState(()=>error=tr(context,'Change not confirmed. Check required fields, evidence and the latest revision.','لم يتأكد التعديل. راجع البيانات والمستندات المطلوبة وأحدث نسخة.'));}}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c){
+    final row=(data?['claim'] as Map?)??{};
+    final track=(data?['tracking'] as Map?)??{};
+    final stage=track['stage'] as Map?;
+    final neighbors=track['neighbors'] as Map?;
+    final order=(data?['order'] as Map?)??{};
+    final locked=row['status']=='cancelled'||track['completed']==true;
+    final theme=Theme.of(c);
+    return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760,maxHeight:780),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Claim tracking','متابعة المستخلص'),style:theme.textTheme.titleLarge)),IconButton(onPressed:busy?null:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
+      Expanded(child:data==null?Center(child:TextButton(onPressed:busy?null:load,child:Text(tr(c,'Retry','إعادة المحاولة')))):ListView(padding:const EdgeInsets.all(20),children:[
+        Text(row['number']?.toString()??tr(c,'Number pending','رقم غير محدد'),style:theme.textTheme.headlineSmall),
+        Text('${order['number']} · ${order['contract_number']} · ${row['claim_type']??'—'}'),
+        Text('${_displayMoney(row['gross_value'])} ${row['currency']}',style:theme.textTheme.headlineMedium,textDirection:TextDirection.ltr),
+        Text(tr(c,'Financial status: ','الحالة المالية: ')+_claimStatus(c,row['status'])),
+        if(row['status']=='draft')TextButton.icon(onPressed:busy?null:edit,icon:const Icon(Icons.edit_outlined),label:Text(tr(c,'Edit draft / record issue','تعديل المسودة / تسجيل الإصدار'))),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(stage?['phase_ar']?.toString()??tr(c,'Stage not set','مرحلة غير محددة'),style:theme.textTheme.titleLarge),
+          if(stage!=null)...[
+            Text(stage['name_ar'].toString()),
+            const SizedBox(height:8),
+            LinearProgressIndicator(value:(stage['position'] as int)/12),
+            Text(tr(c,'Stage ${stage['position']} of 12','المرحلة ${stage['position']} من 12')),
+            Text(tr(c,'Elapsed: ${track['elapsed_days']} days','المدة المستغرقة: ${track['elapsed_days']} يوم')),
+            Text(tr(c,'Target: ','المدة المستهدفة: ')+(stage['sla_days']?.toString()??tr(c,'Not set','غير محددة'))),
+            if(track['overdue']==true)Text(tr(c,'Overdue: ${track['delay_days']} days','متأخر: ${track['delay_days']} يوم'),style:TextStyle(color:theme.colorScheme.error)),
+            Text(tr(c,'Evidence required: ','المستندات المطلوبة: ')+(stage['required_documents_ar'] as List).join('، ')),
+            Text(tr(c,'Required data: ','البيانات المطلوبة: ')+(stage['legacy_required_fields'] as List).join('، ')),
+          ],
+          if(track['completed']==true)Text(tr(c,'Workflow completed — not payment confirmation','المسار مكتمل — لا يعني تأكيد الصرف')),
+          if(!locked)Wrap(spacing:8,runSpacing:6,children:[
+            if(stage==null)FilledButton(onPressed:busy?null:()=>action('initialize'),child:Text(tr(c,'Set actual stage','تحديد المرحلة الفعلية'))),
+            if(stage!=null)FilledButton(onPressed:busy?null:()=>action(neighbors?['next']==null?'finish':'advance'),child:Text(neighbors?['next']==null?tr(c,'Record completion','تسجيل اكتمال المسار'):tr(c,'Record approval / advance','تسجيل الاعتماد والانتقال'))),
+            if(neighbors?['previous']!=null)OutlinedButton(onPressed:busy?null:()=>action('return'),child:Text(tr(c,'Return','إرجاع'))),
+            if(stage!=null)OutlinedButton(onPressed:busy?null:()=>action('request_completion'),child:Text(tr(c,'Request completion','طلب استكمال'))),
+          ]),
+        ])),
+        const SizedBox(height:12),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Follow-up','المتابعة'),style:theme.textTheme.titleLarge),
+          for(final x in [[tr(c,'Assignee','المسؤول'),data!['assignee_name']],[tr(c,'Priority','الأولوية'),const {'normal':'عادي','important':'مهم','urgent':'عاجل'}[row['priority']]],[tr(c,'Next follow-up','المتابعة القادمة'),row['next_follow_up']],[tr(c,'Last contact','آخر تواصل'),row['last_contact']],[tr(c,'Required action','الإجراء المطلوب'),row['required_action']],[tr(c,'Blocker','سبب التعطيل'),row['blocker']]])ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(x[0].toString()),subtitle:Text(x[1]?.toString()??'—')),
+          if(!locked)TextButton(onPressed:busy?null:()=>action('tracking'),child:Text(tr(c,'Update follow-up','تحديث المتابعة'))),
+        ])),
+        const SizedBox(height:12),
+        Text(tr(c,'Recorded history','سجل المتابعة والاعتماد'),style:theme.textTheme.titleLarge),
+        for(final e in data!['history'] as List)ListTile(leading:const Icon(Icons.history),title:Text(e['reason'].toString()),subtitle:Text([e['actor_name'],e['created_at'],e['evidence_name'],e['after']?['stage_id']].where((v)=>v!=null).join(' · '))),
+      ])),
+    ])));
+  }
+}
+
+class _ClaimActionForm extends StatefulWidget{
+  const _ClaimActionForm({required this.api,required this.token,required this.org,required this.row,required this.kind});
+  final ContractsApi api;
+  final String token,org,kind;
+  final Map<String,dynamic> row;
+  @override
+  State<_ClaimActionForm> createState()=>_ClaimActionFormState();
+}
+class _ClaimActionFormState extends State<_ClaimActionForm>{
+  final reason=TextEditingController(),requiredAction=TextEditingController(),blocker=TextEditingController();
+  List<dynamic> stages=[],members=[];
+  String? stage,assignee;
+  String priority='normal';
+  DateTime? follow,contact;
+  Map<String,dynamic>? doc;
+  bool busy=false,failed=false;
+  @override
+  void initState(){super.initState();final r=widget.row;priority=r['priority'].toString();assignee=r['assignee_id'] as String?;requiredAction.text=r['required_action']?.toString()??'';blocker.text=r['blocker']?.toString()??'';follow=DateTime.tryParse(r['next_follow_up']?.toString()??'');contact=DateTime.tryParse(r['last_contact']?.toString()??'');load();}
+  Future<void> load()async{
+    if(widget.kind!='initialize'&&widget.kind!='tracking')return;
+    setState(()=>busy=true);
+    try{
+      if(widget.kind=='initialize'){final r=await widget.api.request(widget.token,widget.org,'claim-workflow') as Map; if(mounted)setState(()=>stages=r['stages'] as List);}
+      // Existing member selection uses organization team endpoint; don't guess IDs.
+      if(widget.kind=='tracking'){
+        final result=<Map<String,dynamic>>[];
+        for(var offset=0;;offset+=100){final page=await widget.api.list(widget.token,widget.org,'team/members',query:{'offset':'$offset','limit':'100'});result.addAll(page);if(page.length<100)break;}
+        if(mounted)setState(()=>members=result.where((m)=>m['active']==true).toList());
+      }
+    }catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  void dispose(){reason.dispose();requiredAction.dispose();blocker.dispose();super.dispose();}
+  String? date(DateTime? d)=>d?.toIso8601String().split('T').first;
+  String? txt(TextEditingController x)=>x.text.trim().isEmpty?null:x.text.trim();
+  Future<void> pickDate(bool next)async{final d=await showDatePicker(context:context,initialDate:(next?follow:contact)??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime(2200));if(mounted&&d!=null)setState((){if(next)follow=d;else contact=d;});}
+  @override
+  Widget build(BuildContext c){
+    final tracking=widget.kind=='tracking';
+    return AlertDialog(title:Text(tr(c,'Record action','تسجيل إجراء')),content:SizedBox(width:460,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+      Text(tr(c,'Record actual external approvals only. This does not grant approval authority or mark payment.','سجل الاعتمادات الفعلية فقط. التسجيل لا يمنح صلاحية اعتماد ولا يؤكد الصرف.')),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)Text(tr(c,'Unable to load choices. Close and retry.','تعذر تحميل الاختيارات. أغلق وأعد المحاولة.')),
+      if(widget.kind=='initialize')DropdownButtonFormField<String>(value:stage,items:[for(final s in stages)DropdownMenuItem(value:s['id'].toString(),child:Text(s['name_ar'].toString()))],onChanged:(v)=>setState(()=>stage=v)),
+      if(tracking)...[
+        DropdownButtonFormField<String>(value:priority,items:[for(final x in ['normal','important','urgent'])DropdownMenuItem(value:x,child:Text(const {'normal':'عادي','important':'مهم','urgent':'عاجل'}[x]!))],onChanged:(v)=>setState(()=>priority=v!)),
+        DropdownButtonFormField<String>(value:members.any((m)=>m['id']==assignee)?assignee:null,items:[DropdownMenuItem<String>(value:'',child:Text(tr(c,'Unassigned','غير معين'))),for(final m in members)DropdownMenuItem(value:m['id'].toString(),child:Text(m['display_name'].toString()))],onChanged:(v)=>setState(()=>assignee=v==''?null:v)),
+        OutlinedButton(onPressed:()=>pickDate(true),child:Text(date(follow)??tr(c,'Next follow-up','المتابعة القادمة'))),
+        OutlinedButton(onPressed:()=>pickDate(false),child:Text(date(contact)??tr(c,'Last contact','آخر تواصل'))),
+        TextField(controller:requiredAction,maxLength:4000,decoration:InputDecoration(labelText:tr(c,'Required action','الإجراء المطلوب'))),
+        TextField(controller:blocker,maxLength:4000,decoration:InputDecoration(labelText:tr(c,'Blocker','سبب التعطيل'))),
+      ]else OutlinedButton.icon(onPressed:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>doc=x);},icon:const Icon(Icons.attach_file),label:Text(doc?['filename']?.toString()??tr(c,'Evidence document','مستند مؤيد'))),
+      TextField(controller:reason,maxLength:4000,maxLines:3,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:tr(c,'Reason / actual reference','السبب / المرجع الفعلي'))),
+    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:busy||failed||txt(reason)==null||(widget.kind=='initialize'&&(stage==null||(stage!='under-execution'&&doc==null)))?null:()=>Navigator.pop(c,tracking?{'priority':priority,'assignee_id':assignee,'next_follow_up':date(follow),'last_contact':date(contact),'required_action':txt(requiredAction),'blocker':txt(blocker),'reason':txt(reason)}:{'action':widget.kind,'stage_id':stage,'reason':txt(reason),'evidence_document_id':doc?['id']}),child:Text(tr(c,'Record','تسجيل')))]);
+  }
 }
