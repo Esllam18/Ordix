@@ -98,7 +98,7 @@ class SqlTeamRepository:
             self._authorize(c, actor, org, "audit.read")
             rows = c.execute(text(
                 "SELECT a.id,a.actor_id,a.target_id,a.action,a.created_at, "
-                "actor.display_name AS actor_name,CASE WHEN a.action = 'document.uploaded' THEN d.filename ELSE target.display_name END AS target_name "
+                "actor.display_name AS actor_name,CASE WHEN a.action IN ('document.uploaded', 'document.archived', 'document.restored') THEN d.filename ELSE target.display_name END AS target_name "
                 "FROM organization_audit a LEFT JOIN identity_users actor ON actor.id=a.actor_id "
                 "LEFT JOIN identity_users target ON target.id=a.target_id "
                 "LEFT JOIN documents d ON d.id=a.target_id AND d.organization_id=a.organization_id "

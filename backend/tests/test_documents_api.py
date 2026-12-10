@@ -27,7 +27,7 @@ class Repository:
         if actor != "owner" or org != ORG:
             raise DocumentDenied()
 
-    def list(self, actor, org, offset, limit):
+    def list(self, actor, org, offset, limit, **filters):
         self.authorize(actor, org, "documents.read")
         return [doc for doc, data in self.records.values()][offset:offset + limit]
 

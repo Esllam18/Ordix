@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from hashlib import sha256
 from uuid import uuid4
 
@@ -7,7 +8,7 @@ from sqlalchemy.engine import Engine
 from app.modules.organizations.team_domain import permits
 from .domain import Document, DocumentDenied, DocumentMissing, Storage
 
-FIELDS = "id,filename,media_type,size_bytes,sha256,uploaded_by,created_at"
+FIELDS = "id,filename,media_type,size_bytes,sha256,uploaded_by,created_at,archived_at"
 
 
 class SqlDocumentsRepository:
@@ -32,13 +33,23 @@ class SqlDocumentsRepository:
         with self.engine.begin() as c:
             self._authorize(c, actor, org, permission)
 
-    def list(self, actor, org, offset, limit):
+    def list(self, actor, org, offset, limit, *, query='', media='', archived=False, sort='newest'):
         with self.engine.begin() as c:
             self._authorize(c, actor, org, "documents.read")
+            conditions = ["organization_id=:org", "archived_at IS NOT NULL" if archived else "archived_at IS NULL"]
+            params = {"org": org, "offset": offset, "limit": limit}
+            if query:
+                conditions.append("strpos(lower(filename), lower(:query)) > 0")
+                params["query"] = query
+            if media:
+                conditions.append("media_type=:media")
+                params["media"] = media
+            order = {"newest": "created_at DESC,id DESC", "oldest": "created_at ASC,id ASC",
+                     "name": "lower(filename) ASC,id ASC", "largest": "size_bytes DESC,id DESC"}[sort]
+            where = " AND ".join(conditions)
             rows = c.execute(text(
-                f"SELECT {FIELDS} FROM documents WHERE organization_id=:org "
-                "ORDER BY created_at DESC,id DESC LIMIT :limit OFFSET :offset"
-            ), {"org": org, "offset": offset, "limit": limit}).mappings()
+                f"SELECT {FIELDS} FROM documents WHERE {where} ORDER BY {order} LIMIT :limit OFFSET :offset"
+            ), params).mappings()
             return [Document(**row) for row in rows]
 
     def insert(self, actor, org, document, data):
@@ -57,6 +68,28 @@ class SqlDocumentsRepository:
             # If commit outcome is uncertain, retain the private object for later reconciliation.
             self.storage.put(org, document.id, data)
         return document
+
+    def set_archived(self, actor, org, document_id, archived):
+        with self.engine.begin() as c:
+            self._authorize(c, actor, org, "documents.archive")
+            params = {"org": org, "id": document_id}
+            row = c.execute(text(
+                f"SELECT {FIELDS} FROM documents WHERE organization_id=:org AND id=:id FOR UPDATE"
+            ), params).mappings().one_or_none()
+            if row is None:
+                raise DocumentMissing()
+            if (row["archived_at"] is not None) == archived:
+                return Document(**row)
+            now = datetime.now(timezone.utc)
+            updated = c.execute(text(
+                f"UPDATE documents SET archived_at=:archived_at WHERE organization_id=:org AND id=:id RETURNING {FIELDS}"
+            ), {**params, "archived_at": now if archived else None}).mappings().one()
+            c.execute(text(
+                "INSERT INTO organization_audit (id,organization_id,actor_id,target_id,action,created_at) "
+                "VALUES (:id,:org,:actor,:target,:action,:now)"
+            ), {"id": str(uuid4()), "org": org, "actor": actor, "target": document_id,
+                "action": "document.archived" if archived else "document.restored", "now": now})
+            return Document(**updated)
 
     def download(self, actor, org, document_id):
         with self.engine.begin() as c:

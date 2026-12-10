@@ -31,7 +31,7 @@ def test_real_document_repository(tmp_path):
             c.execute(text("CREATE TABLE identity_users (id TEXT PRIMARY KEY, active BOOLEAN)"))
             c.execute(text("CREATE TABLE organizations (id TEXT PRIMARY KEY, active BOOLEAN)"))
             c.execute(text("CREATE TABLE organization_memberships (organization_id TEXT, user_id TEXT, role TEXT, active BOOLEAN, PRIMARY KEY(organization_id,user_id))"))
-            c.execute(text("CREATE TABLE documents (id TEXT PRIMARY KEY, organization_id TEXT, filename TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, uploaded_by TEXT, created_at TIMESTAMPTZ)"))
+            c.execute(text("CREATE TABLE documents (id TEXT PRIMARY KEY, organization_id TEXT, filename TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, uploaded_by TEXT, created_at TIMESTAMPTZ, archived_at TIMESTAMPTZ)"))
             c.execute(text("CREATE TABLE organization_audit (id TEXT PRIMARY KEY, organization_id TEXT, actor_id TEXT, target_id TEXT, action TEXT, created_at TIMESTAMPTZ)"))
             c.execute(text("INSERT INTO identity_users VALUES ('owner',true),('member',true)"))
             c.execute(text("INSERT INTO organizations VALUES (:org,true),(:other,true)"), {"org": org, "other": other})
@@ -54,6 +54,21 @@ def test_real_document_repository(tmp_path):
         assert len(svc.list("owner", org, 0, 50)) == 1
         with engine.connect() as c:
             assert c.execute(text("SELECT count(*) FROM organization_audit")).scalar_one() == 1
+        assert svc.list("owner", org, 0, 50, query="TEST")[0].id == doc.id
+        assert svc.list("owner", org, 0, 50, query="%") == []
+        assert svc.list("owner", org, 0, 50, media="image/png") == []
+        assert svc.set_archived("owner", org, doc.id, True).archived_at is not None
+        assert svc.list("owner", org, 0, 50) == []
+        assert svc.list("owner", org, 0, 50, archived=True)[0].id == doc.id
+        svc.set_archived("owner", org, doc.id, True)
+        assert svc.download("owner", org, doc.id)[1] == b"%PDF-1.7"
+        with pytest.raises(DocumentMissing):
+            svc.set_archived("owner", other, doc.id, False)
+        with pytest.raises(DocumentDenied):
+            svc.set_archived("member", org, doc.id, False)
+        assert svc.set_archived("owner", org, doc.id, False).archived_at is None
+        with engine.connect() as c:
+            assert c.execute(text("SELECT count(*) FROM organization_audit")).scalar_one() == 3
         store._path(org, doc.id).write_bytes(b"tampered")
         with pytest.raises(OSError):
             svc.download("owner", org, doc.id)

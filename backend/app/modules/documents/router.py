@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -26,6 +27,11 @@ class DocumentResponse(BaseModel):
     sha256: str
     uploaded_by: str
     created_at: datetime
+    archived_at: datetime | None = None
+
+
+class ArchiveRequest(BaseModel):
+    archived: bool
 
 
 def service():
@@ -47,9 +53,13 @@ def execute(operation):
 def list_documents(organization_id: UUID, response: Response,
                    offset: int = Query(0, ge=0, le=1000000),
                    limit: int = Query(50, ge=1, le=100),
+                   q: str = Query('', max_length=180),
+                   media: Literal['', 'application/pdf', 'image/png', 'image/jpeg'] = '',
+                   archived: bool = False,
+                   sort: Literal['newest', 'oldest', 'name', 'largest'] = 'newest',
                    user: User = Depends(current_user), svc: DocumentService = Depends(service)):
     response.headers.update(HEADERS)
-    return execute(lambda: svc.list(user.id, str(organization_id), offset, limit))
+    return execute(lambda: svc.list(user.id, str(organization_id), offset, limit, query=q, media=media, archived=archived, sort=sort))
 
 
 @router.post("", response_model=DocumentResponse, status_code=201)
@@ -77,3 +87,10 @@ def download(organization_id: UUID, document_id: UUID,
     return Response(data, media_type="application/octet-stream", headers={
         **HEADERS, "Content-Disposition": "attachment; filename*=UTF-8''" + quote(doc.filename, safe=""),
     })
+
+@router.patch("/{document_id}", response_model=DocumentResponse)
+def set_archived(organization_id: UUID, document_id: UUID, body: ArchiveRequest,
+                 response: Response, user: User = Depends(current_user),
+                 svc: DocumentService = Depends(service)):
+    response.headers.update(HEADERS)
+    return execute(lambda: svc.set_archived(user.id, str(organization_id), str(document_id), body.archived))

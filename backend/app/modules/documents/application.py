@@ -12,8 +12,11 @@ class DocumentService:
     def authorize_upload(self, actor, org):
         self.repository.authorize(actor, org, "documents.upload")
 
-    def list(self, actor, org, offset, limit):
-        return self.repository.list(actor, org, offset, limit)
+    def list(self, actor, org, offset, limit, *, query='', media='', archived=False, sort='newest'):
+        return self.repository.list(actor, org, offset, limit, query=query.strip(), media=media, archived=archived, sort=sort)
+
+    def set_archived(self, actor, org, document_id, archived):
+        return self.repository.set_archived(actor, org, document_id, archived)
 
     def upload(self, actor, org, filename, data):
         media = validate_file(filename, data)
