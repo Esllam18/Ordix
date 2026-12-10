@@ -55,12 +55,15 @@ def login(body: LoginRequest, response: Response, service: IdentityService = Dep
     return LoginResponse(access_token=token, user=public_user(user))
 
 
-@router.get("/me", response_model=PublicUser)
-def me(response: Response, token: str = Depends(token_from_header), service: IdentityService = Depends(identity_service)):
+def current_user(token: str = Depends(token_from_header), service: IdentityService = Depends(identity_service)) -> User:
     try:
-        user = service.authenticate(token)
+        return service.authenticate(token)
     except InvalidCredentials:
         raise unauthorized() from None
+
+
+@router.get("/me", response_model=PublicUser)
+def me(response: Response, user: User = Depends(current_user)):
     response.headers["Cache-Control"] = "no-store"
     return public_user(user)
 
