@@ -239,3 +239,50 @@ def boq_preview(organization_id: UUID,kind: Literal["contract","work-order"],rec
                 user: User=Depends(current_user),repo: BoqPreviewRepository=Depends(boq_preview_repository)):
     columns=dict(code=code,description=description,unit=unit,quantity=quantity,rate=rate,total=total)
     return run(response,lambda:repo.read_preview(user.id,str(organization_id),kind,str(record_id),sheet,first,last,columns))
+
+
+from .boq_ledger_domain import BoqApproval, QuantityReview
+from .boq_ledger_repository import BoqLedgerRepository
+
+
+def boq_ledger_repository():
+    return BoqLedgerRepository(get_engine())
+
+
+@router.get("/boq-items/{kind}/{record_id}")
+def boq_items(organization_id: UUID,kind: Literal["contract","work-order"],record_id: UUID,response: Response,
+              offset: int=Query(0,ge=0,le=100000),limit: int=Query(100,ge=1,le=100),
+              user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.items(user.id,str(organization_id),kind,str(record_id),offset,limit))
+
+
+@router.post("/boq-items/{kind}/{record_id}",status_code=201)
+def approve_boq_items(organization_id: UUID,kind: Literal["contract","work-order"],record_id: UUID,body: BoqApproval,response: Response,
+                      user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.approve(user.id,str(organization_id),kind,str(record_id),body))
+
+
+@router.get("/work-orders/{order_id}/contract-items")
+def parent_boq_items(organization_id: UUID,order_id: UUID,response: Response,offset: int=Query(0,ge=0,le=100000),limit: int=Query(100,ge=1,le=100),
+                     user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.parent_items(user.id,str(organization_id),str(order_id),offset,limit))
+
+
+@router.get("/work-orders/{order_id}/quantities")
+def order_quantities(organization_id: UUID,order_id: UUID,response: Response,user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.order_quantities(user.id,str(organization_id),str(order_id)))
+
+
+@router.get("/claims/{claim_id}/quantities")
+def claim_quantities(organization_id: UUID,claim_id: UUID,response: Response,user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.claim_quantities(user.id,str(organization_id),str(claim_id)))
+
+
+@router.post("/claims/{claim_id}/quantities/preview")
+def quantity_preview(organization_id: UUID,claim_id: UUID,body: QuantityReview,response: Response,user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.preview_quantities(user.id,str(organization_id),str(claim_id),body))
+
+
+@router.post("/claims/{claim_id}/quantities")
+def quantity_save(organization_id: UUID,claim_id: UUID,body: QuantityReview,response: Response,user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
+    return run(response,lambda:repo.save_quantities(user.id,str(organization_id),str(claim_id),body))
