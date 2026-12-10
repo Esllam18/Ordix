@@ -49,6 +49,24 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
   String media = '';
   String sort = 'newest';
   bool archived = false;
+  String? folder;
+  List<DocumentFolder> folders = [];
+
+  String? get targetFolder => folder == '' ? null : folder;
+
+  String folderPath(DocumentFolder entry) {
+    final byId = {for (final f in folders) f.id: f};
+    final parts = [entry.name];
+    final seen = {entry.id};
+    var parent = entry.parentId;
+    while (parent != null && seen.add(parent)) {
+      final f = byId[parent];
+      if (f == null) break;
+      parts.insert(0, f.name);
+      parent = f.parentId;
+    }
+    return parts.join(' / ');
+  }
 
   @override
   void dispose() { search.dispose(); super.dispose(); }
@@ -79,6 +97,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     }
     setState(() {
       denied = list && status == 404;
+      if (list) folders = [];
       if (list || status == 404) records = [];
       error = switch (status) {
         404 => Copy.documentDenied,
@@ -92,9 +111,12 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     if (!current) return;
     setState(() { busy = true; error = null; denied = false; records = []; });
     try {
-      final result = await ref.read(documentsRepositoryProvider)
-        .list(widget.session.token, widget.workspace.id, offset, query: query, media: media, archived: archived, sort: sort);
-      if (current) setState(() => records = result);
+      final repo = ref.read(documentsRepositoryProvider);
+      final items = await repo.folders(widget.session.token, widget.workspace.id);
+      if (!current) return;
+      if (folder != null && folder != '' && !items.any((f) => f.id == folder)) folder = null;
+      final result = await repo.list(widget.session.token, widget.workspace.id, offset, query: query, media: media, archived: archived, sort: sort, folder: folder);
+      if (current) setState(() { records = result; folders = items; });
     } catch (value) {
       failure(value, list: true);
     } finally {
@@ -109,7 +131,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       final picked = await ref.read(documentPickerProvider).pick();
       if (!current || picked == null) return;
       await ref.read(documentsRepositoryProvider).upload(
-        widget.session.token, widget.workspace.id, picked.name, picked.bytes);
+        widget.session.token, widget.workspace.id, picked.name, picked.bytes, folder: targetFolder);
       if (current) {
         offset = 0;
         archived = false;
@@ -131,6 +153,91 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
         .download(widget.session.token, widget.workspace.id, record);
       if (!current) return;
       await ref.read(documentPickerProvider).save(record.name, bytes);
+    } catch (value) {
+      failure(value);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> createFolder() async {
+    if (!current || busy) return;
+    final name = await showDialog<String>(context: context, builder: (context) => const _FolderNameDialog());
+    if (name == null || !current || busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await ref.read(documentsRepositoryProvider).createFolder(widget.session.token, widget.workspace.id, name, targetFolder);
+      await load();
+    } catch (value) {
+      failure(value);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> moveDocument(DocumentRecord record) async {
+    if (!current || busy) return;
+    final destination = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: Text(Copy.moveDocument.of(context)),
+      content: SizedBox(width: 400, child: ListView(shrinkWrap: true, children: [
+        ListTile(title: Text(Copy.rootFolder.of(context)), onTap: () => Navigator.pop(context, '')),
+        for (final f in folders)
+          ListTile(leading: const Icon(Icons.folder_outlined), title: Text(folderPath(f)),
+            onTap: () => Navigator.pop(context, f.id)),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.cancelAction.of(context)))],
+    ));
+    if (destination == null || !current || busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      await ref.read(documentsRepositoryProvider).move(widget.session.token, widget.workspace.id, record.id, destination.isEmpty ? null : destination);
+      offset = 0;
+      await load();
+    } catch (value) {
+      failure(value);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> addVersion(DocumentRecord record) async {
+    if (!current || busy || record.archived) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final picked = await ref.read(documentPickerProvider).pick();
+      if (!current || picked == null) return;
+      await ref.read(documentsRepositoryProvider).addVersion(widget.session.token, widget.workspace.id, record.id, picked.name, picked.bytes);
+      await load();
+    } catch (value) {
+      failure(value);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> showVersions(DocumentRecord record) async {
+    if (!current || busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final repo = ref.read(documentsRepositoryProvider);
+      final versions = await repo.versions(widget.session.token, widget.workspace.id, record.id);
+      if (!current) return;
+      final selected = await showDialog<DocumentVersion>(context: context, builder: (context) => AlertDialog(
+        title: Text(Copy.versionHistory.of(context)),
+        content: SizedBox(width: 480, child: ListView(shrinkWrap: true, children: [
+          for (final v in versions)
+            ListTile(
+              title: Text('V${v.number} · ${v.name}'),
+              subtitle: Text(MaterialLocalizations.of(context).formatMediumDate(v.createdAt.toLocal())),
+              trailing: IconButton(tooltip: Copy.downloadDocument.of(context), icon: const Icon(Icons.download_outlined),
+                onPressed: () => Navigator.pop(context, v)),
+            ),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.closePreview.of(context)))],
+      ));
+      if (!current || selected == null) return;
+      final bytes = await repo.versionContent(widget.session.token, widget.workspace.id, record.id, selected);
+      if (current) await ref.read(documentPickerProvider).save(selected.name, bytes);
     } catch (value) {
       failure(value);
     } finally {
@@ -207,6 +314,8 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
             icon: const Icon(Icons.upload_file_outlined), label: Text(Copy.uploadDocument.of(context))),
           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh),
             label: Text(Copy.refreshList.of(context))),
+          OutlinedButton.icon(onPressed: busy || denied ? null : createFolder,
+            icon: const Icon(Icons.create_new_folder_outlined), label: Text(Copy.newFolder.of(context))),
           Text(Copy.documentLimits.of(context), style: theme.textTheme.bodySmall),
         ]),
         const SizedBox(height: 16),
@@ -216,6 +325,18 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
           ChoiceChip(label: Text(Copy.archivedDocuments.of(context)), selected: archived,
             onSelected: busy ? null : (_) { archived = true; applyFilters(); }),
         ]),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: folder ?? '*', isExpanded: true,
+          decoration: InputDecoration(labelText: Copy.folderLabel.of(context)),
+          onChanged: busy ? null : (value) { folder = value == '*' ? null : value; applyFilters(); },
+          items: [
+            DropdownMenuItem(value: '*', child: Text(Copy.allFolders.of(context))),
+            DropdownMenuItem(value: '', child: Text(Copy.rootFolder.of(context))),
+            for (final f in folders)
+              DropdownMenuItem(value: f.id, child: Text(folderPath(f), overflow: TextOverflow.ellipsis)),
+          ],
+        ),
         const SizedBox(height: 12),
         TextField(controller: search, enabled: !busy, maxLength: 180,
           onSubmitted: (_) => applyFilters(),
@@ -252,9 +373,9 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
           SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.folder_open_outlined, color: colors.onSurfaceVariant, size: 32),
             const SizedBox(height: 12),
-            Text((query.isNotEmpty || media.isNotEmpty || archived ? Copy.noMatchingDocuments : Copy.documentsEmpty).of(context), style: theme.textTheme.titleLarge),
+            Text((query.isNotEmpty || media.isNotEmpty || archived || folder != null ? Copy.noMatchingDocuments : Copy.documentsEmpty).of(context), style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            if (query.isEmpty && media.isEmpty && !archived) Text(Copy.documentsEmptyHint.of(context)),
+            if (query.isEmpty && media.isEmpty && !archived && folder == null) Text(Copy.documentsEmptyHint.of(context)),
           ])),
         if (records.isNotEmpty)
           SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -292,16 +413,28 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       Icon(record.mediaType == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined,
         color: theme.colorScheme.primary),
       const SizedBox(width: 12),
-      Expanded(child: Text(record.name, style: theme.textTheme.titleSmall)),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(record.name, style: theme.textTheme.titleSmall),
+        Text('V${record.version}', style: theme.textTheme.bodySmall),
+      ])),
     ]);
     final action = Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(tooltip: Copy.downloadDocument.of(context),
         onPressed: busy ? null : () => download(record), icon: const Icon(Icons.download_outlined)),
       PopupMenuButton<String>(key: ValueKey('document-menu-${record.id}'), enabled: !busy, onSelected: (value) {
-        if (value == 'preview') { preview(record); } else { changeArchive(record); }
+        switch (value) {
+          case 'preview': preview(record); break;
+          case 'move': moveDocument(record); break;
+          case 'versions': showVersions(record); break;
+          case 'addVersion': addVersion(record); break;
+          default: changeArchive(record);
+        }
       }, itemBuilder: (context) => [
         if (record.mediaType.startsWith('image/'))
           PopupMenuItem(value: 'preview', child: Text(Copy.previewDocument.of(context))),
+        PopupMenuItem(value: 'move', child: Text(Copy.moveDocument.of(context))),
+        PopupMenuItem(value: 'versions', child: Text(Copy.versionHistory.of(context))),
+        if (!record.archived) PopupMenuItem(value: 'addVersion', child: Text(Copy.addVersion.of(context))),
         PopupMenuItem(value: 'archive', child: Text((record.archived ? Copy.restoreDocument : Copy.archiveDocument).of(context))),
       ]),
     ]);
@@ -322,4 +455,30 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       SizedBox(width: 96, child: action),
     ]);
   }
+}
+
+class _FolderNameDialog extends StatefulWidget {
+  const _FolderNameDialog();
+  @override
+  State<_FolderNameDialog> createState() => _FolderNameDialogState();
+}
+
+class _FolderNameDialogState extends State<_FolderNameDialog> {
+  final controller = TextEditingController();
+  final form = GlobalKey<FormState>();
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(Copy.newFolder.of(context)),
+    content: Form(key: form, child: TextFormField(controller: controller,
+      maxLength: 100, decoration: InputDecoration(labelText: Copy.nameColumn.of(context)),
+      validator: (value) => value == null || value.trim().isEmpty ? Copy.requiredField.of(context) : null)),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.cancelAction.of(context))),
+      FilledButton(onPressed: () {
+        if (form.currentState!.validate()) Navigator.pop(context, controller.text.trim());
+      }, child: Text(Copy.confirmAction.of(context))),
+    ],
+  );
 }

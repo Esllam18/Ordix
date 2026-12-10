@@ -18,9 +18,24 @@ import 'widget_test.dart' show FakePreferences, FakeHealthRepository;
 class FakeDocuments implements DocumentsRepository {
   final records = <DocumentRecord>[];
   int reads = 0;
+  final folderList = <DocumentFolder>[];
+  @override
+  Future<List<DocumentFolder>> folders(String token, String org) async => List.of(folderList);
+  @override
+  Future<void> createFolder(String token, String org, String name, String? parent) async {
+    folderList.add(DocumentFolder('folder', name, parent));
+  }
+  @override
+  Future<void> move(String token, String org, String id, String? folder) async {}
+  @override
+  Future<List<DocumentVersion>> versions(String token, String org, String id) async => [];
+  @override
+  Future<void> addVersion(String token, String org, String id, String name, Uint8List bytes) async {}
+  @override
+  Future<Uint8List> versionContent(String token, String org, String id, DocumentVersion version) async => Uint8List(0);
 
   @override
-  Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest'}) async {
+  Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest', String? folder}) async {
     reads++;
     return records.where((r) => r.archived == archived && r.name.contains(query)).toList();
   }
@@ -34,7 +49,7 @@ class FakeDocuments implements DocumentsRepository {
   }
 
   @override
-  Future<void> upload(String token, String org, String name, Uint8List bytes) async {
+  Future<void> upload(String token, String org, String name, Uint8List bytes, {String? folder}) async {
     records.add(DocumentRecord(id: 'test', name: name, mediaType: 'application/pdf',
       size: bytes.length, createdAt: DateTime.utc(2026, 1, 1)));
   }

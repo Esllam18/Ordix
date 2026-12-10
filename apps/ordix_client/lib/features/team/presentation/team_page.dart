@@ -170,11 +170,14 @@ class _TeamContentState extends ConsumerState<_TeamContent> {
                     'document.uploaded' => Copy.eventDocumentUploaded,
                     'document.archived' => Copy.eventDocumentArchived,
                     'document.restored' => Copy.eventDocumentRestored,
+                    'document.moved' => Copy.eventDocumentMoved,
+                    'document.version_added' => Copy.eventVersionAdded,
+                    'folder.created' => Copy.eventFolderCreated,
                     _ => Copy.auditTab,
                   }).of(context), style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   Text('${Copy.eventActor.of(context)}: ${event.actor}'),
-                  Text('${(event.action.startsWith('document.') ? Copy.eventDocument : Copy.eventTarget).of(context)}: ${event.target}'),
+                  Text('${(event.action.startsWith('document.') ? Copy.eventDocument : event.action == 'folder.created' ? Copy.folderLabel : Copy.eventTarget).of(context)}: ${event.target}'),
                   Text(MaterialLocalizations.of(context).formatMediumDate(event.time.toLocal()) +
                     ' · ' + MaterialLocalizations.of(context).formatTimeOfDay(
                       TimeOfDay.fromDateTime(event.time.toLocal()))),

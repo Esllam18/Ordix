@@ -1,6 +1,17 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  folderLabel('Folder', 'المجلد'),
+  allFolders('All folders', 'كل المجلدات'),
+  rootFolder('Root folder', 'المجلد الرئيسي'),
+  newFolder('New folder', 'مجلد جديد'),
+  moveDocument('Move file', 'نقل الملف'),
+  versionHistory('Version history', 'الإصدارات السابقة'),
+  addVersion('Upload new version', 'رفع إصدار جديد'),
+  eventFolderCreated('Folder created', 'تم إنشاء مجلد'),
+  eventDocumentMoved('Document moved', 'تم نقل مستند'),
+  eventVersionAdded('New version uploaded', 'تم رفع إصدار جديد'),
+
   activeDocuments('Active files', 'الملفات الحالية'),
   archivedDocuments('Archived', 'الأرشيف'),
   searchDocuments('Search filenames', 'البحث باسم الملف'),
