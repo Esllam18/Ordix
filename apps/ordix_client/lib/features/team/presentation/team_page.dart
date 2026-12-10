@@ -98,7 +98,7 @@ class _TeamContentState extends ConsumerState<_TeamContent> {
       await action(ref.read(teamRepositoryProvider));
     } catch (error) {
       handleError(error);
-      if (current) setState(() => busy = false);
+      if (current) setState(() { busy = false; members = []; events = []; });
       return;
     }
     if (current) {
@@ -224,7 +224,7 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(Copy.addMember.of(context)),
-    content: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, children: [
+    content: SingleChildScrollView(child: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(Copy.addExistingHint.of(context)),
       const SizedBox(height: 16),
       TextFormField(controller: email, keyboardType: TextInputType.emailAddress,
@@ -232,7 +232,7 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         decoration: InputDecoration(labelText: Copy.email.of(context)),
         validator: (value) => value == null || !value.trim().contains('@')
           ? Copy.teamInvalidEmail.of(context) : null),
-    ])),
+    ]))),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: Text(Copy.cancelAction.of(context))),
       FilledButton(onPressed: () {

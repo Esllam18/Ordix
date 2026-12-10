@@ -21,3 +21,6 @@ No unverified stage should be labeled complete.
 
 ## Implementation checkpoint — organization boundary
 Migration 0004, membership-filtered list/detail APIs, local operator provisioning, authenticated profile view and responsive workspace selection are implemented on the working branch. New tests cover unauthorized/other-organization access, inactive membership, and narrow/wide UI plus no-membership state. All new tests await the owner's local run; Google credentials, native builds, Google branding and font QA remain outstanding. Next: authenticated membership administration, invitations or controlled provisioning, permission policy and audit events, hardened session lifecycle. No contract rules yet.
+
+## Team slice checkpoint
+Migration 0005 and owner-only team management, existing-account membership provisioning, scoped access toggle, activity log, and responsive client implemented. Role policy is fixed owner/member for now; custom role editor, invitations, full audit coverage and global session hardening remain pending. Tests added for API transport, UI, and opt-in local PostgreSQL integration; not yet executed. Next: verify current branch locally, then document storage foundation with explicit document permissions and tenant boundaries. No business scope/contract assumptions.
