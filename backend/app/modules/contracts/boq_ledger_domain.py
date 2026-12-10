@@ -85,3 +85,10 @@ class QuantityReview(BaseModel):
         if len({x.po_item_id for x in self.lines})!=len(self.lines):
             raise ValueError("Duplicate item")
         return self
+
+
+class CatalogReview(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    fingerprint: ReviewToken
+    document_id: UUID
+    reason: Notes

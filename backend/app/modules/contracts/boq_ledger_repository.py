@@ -10,6 +10,7 @@ from .claim_repository import ClaimRepository
 from .boq_preview_repository import BoqPreviewRepository
 from .work_order_domain import number_key
 from .quantity_ledger import compare_live
+from .contract_quantity_allocation import catalog_fingerprint, compare_contract_items
 
 
 class BoqLedgerRepository(ClaimRepository):
@@ -182,3 +183,44 @@ class BoqLedgerRepository(ClaimRepository):
                 return {**self._report(c,org,row["work_order_id"],cid),"claim_revision":rev,"claim_status":row["status"]}
         except IntegrityError:
             raise TeamConflict() from None
+
+
+    def _catalog(self,c,org,oid):
+        items=[dict(r) for r in c.execute(text("SELECT id,quantity FROM po_boq_items WHERE organization_id=:org AND work_order_id=:oid ORDER BY id"),{"org":org,"oid":oid}).mappings()]
+        latest=c.execute(text("SELECT * FROM po_boq_catalog_reviews WHERE organization_id=:org AND work_order_id=:oid ORDER BY created_at DESC,id DESC LIMIT 1"),{"org":org,"oid":oid}).mappings().one_or_none()
+        fingerprint=catalog_fingerprint(items)
+        return {"fingerprint":fingerprint,"item_count":len(items),"unknown_quantity_count":sum(r["quantity"] is None for r in items),
+                "complete":bool(items and latest and latest["fingerprint"]==fingerprint),
+                "latest_review":dict(latest) if latest else None}
+
+    def catalog_status(self,actor,org,oid):
+        with self.engine.begin() as c:
+            c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"),{"org":org})
+            self._authorize(c,actor,org,"contracts.read")
+            self._parent(c,org,"work-order",oid)
+            return self._catalog(c,org,oid)
+
+    def certify_catalog(self,actor,org,oid,body):
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.manage",write=True)
+            order=self._parent(c,org,"work-order",oid)
+            state=self._catalog(c,org,oid)
+            if order["status"]=="cancelled" or not state["item_count"] or state["unknown_quantity_count"] or state["fingerprint"]!=body.fingerprint:
+                raise TeamConflict()
+            version=self._document_version(c,org,body.document_id)
+            c.execute(text("INSERT INTO po_boq_catalog_reviews (organization_id,work_order_id,id,fingerprint,item_count,document_id,document_version,reason,actor_id) VALUES (:org,:oid,:id,:fingerprint,:count,:doc,:version,:reason,:actor)"),
+                {"org":org,"oid":oid,"id":str(uuid4()),"fingerprint":state["fingerprint"],"count":state["item_count"],
+                 "doc":str(body.document_id),"version":version,"reason":body.reason,"actor":actor})
+            self._event(c,actor,org,oid,"boq.catalog_reviewed")
+            return self._catalog(c,org,oid)
+
+    def contract_quantity_allocation(self,actor,org,cid):
+        with self.engine.begin() as c:
+            c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"),{"org":org})
+            self._authorize(c,actor,org,"contracts.read")
+            contract=self._parent(c,org,"contract",cid)
+            items=[{**r,"currency":contract["currency"]} for r in c.execute(text("SELECT id,code,description,unit,quantity,rate,rate_basis FROM contract_boq_items WHERE organization_id=:org AND contract_id=:cid ORDER BY source_sheet,source_row,id"),{"org":org,"cid":cid}).mappings()]
+            orders=[dict(r) for r in c.execute(text("SELECT id,number,status,currency FROM work_orders WHERE organization_id=:org AND contract_id=:cid ORDER BY number,id"),{"org":org,"cid":cid}).mappings()]
+            po_items=[dict(r) for r in c.execute(text("SELECT id,work_order_id,contract_item_id,unit,quantity,rate,rate_basis FROM po_boq_items WHERE organization_id=:org AND contract_id=:cid ORDER BY work_order_id,id"),{"org":org,"cid":cid}).mappings()]
+            reviews=c.execute(text("SELECT DISTINCT ON (r.work_order_id) r.work_order_id,r.fingerprint FROM po_boq_catalog_reviews r JOIN work_orders w ON w.organization_id=r.organization_id AND w.id=r.work_order_id WHERE r.organization_id=:org AND w.contract_id=:cid ORDER BY r.work_order_id,r.created_at DESC,r.id DESC"),{"org":org,"cid":cid}).mappings()
+            return compare_contract_items(items,orders,po_items,{r["work_order_id"]:r["fingerprint"] for r in reviews})
