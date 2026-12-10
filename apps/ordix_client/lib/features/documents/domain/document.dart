@@ -48,3 +48,11 @@ abstract interface class DocumentsRepository {
   Future<Uint8List> preview(String token, String org, DocumentRecord document);
   Future<Uint8List> download(String token, String org, DocumentRecord document);
 }
+
+enum BatchStatus { pending, uploading, done, failed, uncertain, notAttempted }
+
+class BatchResult {
+  const BatchResult(this.name, this.status);
+  final String name;
+  final BatchStatus status;
+}

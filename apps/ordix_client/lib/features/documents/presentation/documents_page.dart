@@ -51,6 +51,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
   bool archived = false;
   String? folder;
   List<DocumentFolder> folders = [];
+  List<BatchResult> batch = [];
 
   String? get targetFolder => folder == '' ? null : folder;
 
@@ -136,6 +137,52 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
         offset = 0;
         archived = false;
         query = ''; search.clear(); media = '';
+        await load();
+      }
+    } catch (value) {
+      failure(value);
+    } finally {
+      if (current) setState(() => busy = false);
+    }
+  }
+
+  Future<void> uploadBatch() async {
+    if (!current || busy) return;
+    setState(() { busy = true; error = null; batch = []; });
+    try {
+      final selected = await ref.read(documentPickerProvider).pickBatch();
+      if (!current || selected.isEmpty) return;
+      final destination = targetFolder;
+      final repo = ref.read(documentsRepositoryProvider);
+      setState(() => batch = [for (final item in selected) BatchResult(item.name, BatchStatus.pending)]);
+      void update(int index, BatchStatus status) {
+        if (current) setState(() => batch[index] = BatchResult(selected[index].name, status));
+      }
+      for (var i = 0; i < selected.length; i++) {
+        if (!current) return;
+        update(i, BatchStatus.uploading);
+        var sent = false;
+        try {
+          final item = await selected[i].read();
+          if (!current) return;
+          sent = true;
+          await repo.upload(widget.session.token, widget.workspace.id, item.name, item.bytes, folder: destination);
+          update(i, BatchStatus.done);
+        } catch (value) {
+          final status = value is DocumentFailure ? value.status : null;
+          final definitive = !sent || [401, 404, 413, 415, 422].contains(status);
+          update(i, definitive ? BatchStatus.failed : BatchStatus.uncertain);
+          if (status == 401 || status == 404) {
+            for (var j = i + 1; j < selected.length; j++) {
+              update(j, BatchStatus.notAttempted);
+            }
+            failure(value);
+            return;
+          }
+        }
+      }
+      if (current) {
+        offset = 0; archived = false; query = ''; search.clear(); media = '';
         await load();
       }
     } catch (value) {
@@ -269,7 +316,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
   }
 
   Future<void> preview(DocumentRecord record) async {
-    if (!current || busy || !record.mediaType.startsWith('image/')) return;
+    if (!current || busy || !(record.mediaType.startsWith('image/') || record.mediaType == 'application/pdf')) return;
     setState(() { busy = true; error = null; });
     try {
       final bytes = await ref.read(documentsRepositoryProvider)
@@ -278,7 +325,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
       final image = MemoryImage(bytes);
       try {
         await showDialog<void>(context: context, builder: (context) => AlertDialog(
-        title: Text(record.name),
+        title: Text(record.mediaType == 'application/pdf' ? '${record.name} · ${Copy.firstPage.of(context)}' : record.name),
         content: SizedBox(width: math.min(640.0, MediaQuery.sizeOf(context).width * .7), height: math.min(420.0, MediaQuery.sizeOf(context).height * .45), child: InteractiveViewer(
           child: Image(image: image, fit: BoxFit.contain,
             errorBuilder: (context, error, stack) => Center(child: Text(Copy.documentFailed.of(context)))),
@@ -312,12 +359,41 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
         Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           FilledButton.icon(onPressed: busy || denied ? null : upload,
             icon: const Icon(Icons.upload_file_outlined), label: Text(Copy.uploadDocument.of(context))),
+          OutlinedButton.icon(onPressed: busy || denied ? null : uploadBatch,
+            icon: const Icon(Icons.upload_outlined), label: Text(Copy.uploadMultiple.of(context))),
           OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh),
             label: Text(Copy.refreshList.of(context))),
           OutlinedButton.icon(onPressed: busy || denied ? null : createFolder,
             icon: const Icon(Icons.create_new_folder_outlined), label: Text(Copy.newFolder.of(context))),
           Text(Copy.documentLimits.of(context), style: theme.textTheme.bodySmall),
         ]),
+        if (batch.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text(Copy.batchProgress.of(context), style: theme.textTheme.titleMedium)),
+              if (!busy) IconButton(tooltip: Copy.closePreview.of(context), onPressed: () => setState(() => batch = []), icon: const Icon(Icons.close)),
+            ]),
+            Text('${batch.where((r) => r.status == BatchStatus.done).length} / ${batch.length}'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: batch.where((r) => r.status != BatchStatus.pending && r.status != BatchStatus.uploading).length / batch.length),
+            for (final r in batch)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [
+                Expanded(child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 8),
+                Text((switch (r.status) {
+                  BatchStatus.pending => Copy.batchPending,
+                  BatchStatus.uploading => Copy.batchUploading,
+                  BatchStatus.done => Copy.batchDone,
+                  BatchStatus.failed => Copy.batchFailed,
+                  BatchStatus.uncertain => Copy.batchUncertain,
+                  BatchStatus.notAttempted => Copy.batchNotAttempted,
+                }).of(context), style: theme.textTheme.bodySmall),
+              ])),
+            if (batch.any((r) => r.status == BatchStatus.uncertain))
+              Text(Copy.batchVerify.of(context), style: theme.textTheme.bodySmall),
+          ])),
+        ],
         const SizedBox(height: 16),
         Wrap(spacing: 8, runSpacing: 8, children: [
           ChoiceChip(label: Text(Copy.activeDocuments.of(context)), selected: !archived,
@@ -354,6 +430,8 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
             const DropdownMenuItem(value: 'application/pdf', child: Text('PDF')),
             const DropdownMenuItem(value: 'image/png', child: Text('PNG')),
             const DropdownMenuItem(value: 'image/jpeg', child: Text('JPEG')),
+            const DropdownMenuItem(value: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', child: Text('Word')),
+            const DropdownMenuItem(value: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', child: Text('Excel')),
           ]),
           DropdownButton<String>(value: sort, onChanged: busy ? null : (value) {
             sort = value!; applyFilters();
@@ -410,7 +488,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     final theme = Theme.of(context);
     final date = MaterialLocalizations.of(context).formatMediumDate(record.createdAt.toLocal());
     final name = Row(children: [
-      Icon(record.mediaType == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined,
+      Icon(record.mediaType == 'application/pdf' ? Icons.picture_as_pdf_outlined : record.mediaType.startsWith('image/') ? Icons.image_outlined : Icons.description_outlined,
         color: theme.colorScheme.primary),
       const SizedBox(width: 12),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -432,7 +510,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
           default: changeArchive(record);
         }
       }, itemBuilder: (context) => [
-        if (record.mediaType.startsWith('image/'))
+        if (record.mediaType.startsWith('image/') || record.mediaType == 'application/pdf')
           PopupMenuItem(value: 'preview', child: Text(Copy.previewDocument.of(context))),
         PopupMenuItem(value: 'move', child: Text(Copy.moveDocument.of(context))),
         PopupMenuItem(value: 'versions', child: Text(Copy.versionHistory.of(context))),

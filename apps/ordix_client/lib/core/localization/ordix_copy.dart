@@ -1,6 +1,17 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  uploadMultiple('Upload multiple', 'رفع عدة ملفات'),
+  batchProgress('Upload results', 'نتائج الرفع'),
+  batchPending('Pending', 'في الانتظار'),
+  batchUploading('Uploading', 'جارٍ الرفع'),
+  batchDone('Uploaded', 'تم الرفع'),
+  batchFailed('Failed', 'فشل'),
+  batchUncertain('Verify status', 'تحقق من الحالة'),
+  batchNotAttempted('Not attempted', 'لم يُرفع'),
+  batchVerify('Refresh and check uncertain files before retrying; they may already exist.', 'حدّث القائمة وتحقق من الملفات غير المؤكدة قبل إعادة رفعها؛ قد تكون موجودة بالفعل.'),
+  firstPage('First page', 'الصفحة الأولى'),
+
   folderLabel('Folder', 'المجلد'),
   allFolders('All folders', 'كل المجلدات'),
   rootFolder('Root folder', 'المجلد الرئيسي'),
@@ -25,7 +36,7 @@ enum Copy {
   archiveDocument('Archive file', 'أرشفة الملف'),
   restoreDocument('Restore file', 'استرجاع الملف'),
   archiveHint('This does not delete the file. It can still be downloaded by authorized users.', 'لا يؤدي ذلك إلى حذف الملف، ويظل متاحًا للتحميل للمستخدمين المصرح لهم.'),
-  previewDocument('Preview image', 'معاينة الصورة'),
+  previewDocument('Preview', 'معاينة'),
   closePreview('Close', 'إغلاق'),
   eventDocumentArchived('Document archived', 'تمت أرشفة مستند'),
   eventDocumentRestored('Document restored', 'تم استرجاع مستند'),
@@ -36,7 +47,7 @@ enum Copy {
   documentOwnerOnly('Document access is currently limited to the owner.', 'الوصول للمستندات متاح لمالك الشركة حاليًا.'),
   uploadDocument('Upload file', 'رفع ملف'),
   downloadDocument('Download file', 'تحميل الملف'),
-  documentLimits('PDF, PNG, JPEG · up to 10 MiB', 'PDF وPNG وJPEG · حتى 10 ميجابايت'),
+  documentLimits('PDF, images, DOCX, XLSX · 10 MiB/file', 'PDF والصور وDOCX وXLSX · 10 ميجابايت للملف'),
   documentsEmpty('No documents yet', 'لا توجد مستندات بعد'),
   documentsEmptyHint('Upload a file to start your private document register.', 'ارفع ملفًا لبدء سجل المستندات الخاص بالشركة.'),
   documentDenied('Document not found or access changed. Refresh the list.', 'المستند غير موجود أو تغيرت صلاحية الوصول. حدّث القائمة.'),

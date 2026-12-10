@@ -73,6 +73,12 @@ class FakeDocuments implements DocumentsRepository {
 class FakePicker extends DocumentPicker {
   bool saved = false;
   @override
+  Future<List<BatchFile>> pickBatch() async => [
+    BatchFile('first.pdf', () async => PickedDocument('first.pdf', Uint8List.fromList([1, 2, 3]))),
+    BatchFile('too-big.pdf', () async => throw const DocumentFailure(413)),
+    BatchFile('last.pdf', () async => PickedDocument('last.pdf', Uint8List.fromList([1, 2, 3]))),
+  ];
+  @override
   Future<PickedDocument?> pick() async =>
       PickedDocument('sample.pdf', Uint8List.fromList([1, 2, 3]));
 
@@ -179,6 +185,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.records.single.version, 2);
     expect(find.text('V2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('batch continues after a rejected file', (tester) async {
+    final repo = FakeDocuments();
+    await openDocuments(tester, repo, FakePicker(), 'owner', 1366);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Upload multiple'));
+    await tester.pumpAndSettle();
+    expect(repo.records.map((r) => r.name), ['first.pdf', 'last.pdf']);
+    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
