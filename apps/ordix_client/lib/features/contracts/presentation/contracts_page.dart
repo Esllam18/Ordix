@@ -2098,7 +2098,7 @@ class _QuantityWorkspaceState extends State<_QuantityWorkspace>{
         SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(tr(c,'Reviewed PO items: ${all.length}','بنود التكليف المراجعة: ${all.length}'),style:theme.textTheme.titleLarge),
           Text(tr(c,'Other effective claims with incomplete review: ${r['incomplete_other_claim_count']}','مستخلصات محتسبة أخرى ناقصة المراجعة: ${r['incomplete_other_claim_count']}')),
-          Text(tr(c,'Coverage of the entire BOQ is not certified. Missing review means unknown, never zero.','اكتمال المقايسة كلها غير مؤكد. المراجعة الناقصة تعني بيانات مجهولة وليست صفرًا.')),
+          Text(r['item_catalog_complete']==true?tr(c,'PO catalog completeness review recorded. Missing claim review still means unknown.','تم تأكيد مراجعة اكتمال مقايسة التكليف. مراجعة المستخلص الناقصة تظل بيانات مجهولة.'):tr(c,'Coverage of the entire BOQ is not certified. Missing review means unknown, never zero.','اكتمال المقايسة كلها غير مؤكد. المراجعة الناقصة تعني بيانات مجهولة وليست صفرًا.')),
           if(widget.isClaim)Text(tr(c,'Comparison against all other issued/approved claims, not a chronological historical attribution.','المقارنة مع جميع المستخلصات الصادرة والمعتمدة الأخرى، وليست احتسابًا تاريخيًا حسب الترتيب.')),
           if(review!=null)Text(tr(c,'Proposed review — not saved','معاينة مقترحة — لم تُحفظ'),style:theme.textTheme.titleMedium),
         ])),
@@ -2143,7 +2143,8 @@ class _BoqBatchForm extends StatefulWidget {
   State<_BoqBatchForm> createState()=>_BoqBatchFormState();
 }
 class _BoqBatchFormState extends State<_BoqBatchForm>{
-  final reason=TextEditingController();
+  final reason=TextEditingController(),tolerance=TextEditingController();
+  Map<String,dynamic>? toleranceDoc;
   final selected=<int>{};
   List<Map<String,dynamic>> existing=[],parents=[];
   bool busy=true,failed=false,uncertain=false,confirmed=false;
@@ -2165,7 +2166,7 @@ class _BoqBatchFormState extends State<_BoqBatchForm>{
   @override
   void initState(){super.initState();load();}
   @override
-  void dispose(){reason.dispose();super.dispose();}
+  void dispose(){reason.dispose();tolerance.dispose();super.dispose();}
   Future<List<Map<String,dynamic>>> all(String path)async{
     final result=<Map<String,dynamic>>[];
     for(var offset=0;offset<2000;offset+=100){
@@ -2185,13 +2186,16 @@ class _BoqBatchFormState extends State<_BoqBatchForm>{
     }catch(_){if(mounted)setState(()=>failed=true);}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  bool get validTolerance {final v=tolerance.text.trim();if(v.isEmpty)return true;return RegExp(r'^\d{1,5}(\.\d{1,6})?$').hasMatch(v)&&(double.tryParse(v)??10001)<=10000&&toleranceDoc!=null;}
   Future<void> save()async{
-    if(busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty)return;
+    if(busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty||!validTolerance)return;
     final chosen=rows.where((r)=>selected.contains(r['row'])).toList();
     if(chosen.any((r)=>problem(r)!=null))return;
     final items=[for(final r in chosen)<String,Object?>{
       'row':r['row'],'code':r['code'].toString().trim(),'description':r['description'].toString().trim(),'unit':r['unit'].toString().trim(),
       'quantity':r['quantity'],'rate':r['rate'],'rate_basis':basis,'contract_item_id':isPo?matches(r).single['id']:null,
+      if(isPo&&tolerance.text.trim().isNotEmpty)'tolerance_percent':tolerance.text.trim(),
+      if(isPo&&tolerance.text.trim().isNotEmpty)'tolerance_document_id':toleranceDoc!['id'],
       'reason':reason.text.trim()
     }];
     final body=<String,Object?>{'source_document_id':widget.source['document_id'],'source_version':widget.source['version'],'source_sha256':widget.source['sha256'],'sheet':widget.source['sheet'],'columns':widget.columns,'items':items};
@@ -2212,16 +2216,22 @@ class _BoqBatchFormState extends State<_BoqBatchForm>{
       Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
         Text('${widget.source['filename']} · ${widget.source['sheet']}'),
         Text(tr(c,'Select up to 100 verified rows. Formula-cache totals need source confirmation. Other flagged rows remain for individual review.','اختر حتى 100 بند تم التحقق منها. إجماليات المعادلات المحفوظة تحتاج مراجعة المصدر، والبنود ذات التنبيهات الأخرى تُراجع فرادى.')),
-        if(isPo)Text(tr(c,'Matched by exact normalized code and unit. No tolerance is assumed in bulk review.','الربط بالكود المطابق والوحدة. لا تُفترض نسبة سماح في المراجعة الجماعية.')),
+        if(isPo)Text(tr(c,'Matched by exact normalized code and unit. Tolerance requires a shared verified rule or individual review.','الربط بالكود المطابق والوحدة. نسبة السماح تحتاج قاعدة مشتركة مؤيدة أو مراجعة فردية.')),
         Wrap(spacing:8,children:[TextButton(onPressed:busy||failed||uncertain?null:()=>setState((){selected..clear()..addAll(available.take(100).map((r)=>r['row'] as int));confirmed=false;}),child:Text(tr(c,'Select first 100 eligible','تحديد أول 100 بند مؤهل'))),TextButton(onPressed:busy?null:()=>setState((){selected.clear();confirmed=false;}),child:Text(tr(c,'Clear selection','إلغاء التحديد')))]),
         Text(tr(c,'Selected: ${selected.length} / 100 · Needs individual review: ${blocked.length}','المحدد: ${selected.length} / 100 · يحتاج مراجعة فردية: ${blocked.length}')),
         for(final r in available)CheckboxListTile(contentPadding:EdgeInsets.zero,value:selected.contains(r['row']),onChanged:busy||uncertain?null:(v)=>setState((){if(v==true&&selected.length<100)selected.add(r['row'] as int);else if(v==false)selected.remove(r['row']);confirmed=false;}),title:Text('${r['code']} · ${r['unit']}'),subtitle:Text('${r['description']}\n${tr(c,'Quantity','الكمية')}: ${r['quantity']} · ${tr(c,'Rate','السعر')}: ${r['rate']}${isPo?' · ${tr(c,'Contract item','بند العقد')}: ${matches(r).single['code']}':''}${(r['issues'] as List).contains('total_cached_formula')?' · ${tr(c,'Cached total','إجمالي معادلة محفوظ')}':''}')),
         if(blocked.isNotEmpty)ExpansionTile(title:Text(tr(c,'Excluded rows','البنود المستبعدة')),children:[for(final r in blocked)ListTile(title:Text('${r['row']} · ${r['code']}'),subtitle:Text(problem(r)??''))]),
         const Divider(),
         DropdownButtonFormField<String>(value:basis,decoration:InputDecoration(labelText:tr(c,'Verified unit-rate basis','الأساس الضريبي لسعر الوحدة')),items:[for(final x in ['unknown','before_tax','including_tax'])DropdownMenuItem(value:x,child:Text(_basisLabel(c,x)))],onChanged:busy?null:(v)=>setState((){basis=v!;confirmed=false;})),
+        if(isPo)...[
+          TextField(controller:tolerance,enabled:!busy&&!uncertain,keyboardType:const TextInputType.numberWithOptions(decimal:true),onChanged:(_)=>setState(()=>confirmed=false),decoration:InputDecoration(labelText:tr(c,'Shared verified tolerance % (optional)','نسبة السماح المشتركة المؤيدة % (اختياري)'))),
+          if(tolerance.text.trim().isNotEmpty)OutlinedButton.icon(onPressed:busy||uncertain?null:()async{final d=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&d!=null)setState((){toleranceDoc=d;confirmed=false;});},icon:const Icon(Icons.attach_file),label:Text(toleranceDoc?['filename']?.toString()??tr(c,'Shared tolerance evidence','مستند نسبة السماح المشتركة'))),
+          if(!validTolerance)Text(tr(c,'Enter valid tolerance and select evidence.','أدخل نسبة صحيحة واختر المستند المؤيد.')),
+          Text(tr(c,'Only enter a shared percentage if the same documented rule applies to every selected item. Otherwise leave blank or review separately.','أدخل النسبة المشتركة فقط إذا كانت القاعدة المؤيدة تنطبق على كل البنود المحددة. وإلا اتركها فارغة أو راجع البنود منفردة.')),
+        ],
         TextField(controller:reason,enabled:!busy&&!uncertain,maxLength:4000,maxLines:2,onChanged:(_)=>setState(()=>confirmed=false),decoration:InputDecoration(labelText:tr(c,'Review reference and reason','مرجع وسبب المراجعة'))),
-        CheckboxListTile(value:confirmed,onChanged:busy||uncertain?null:(v)=>setState(()=>confirmed=v??false),title:Text(tr(c,'I checked the selected source rows, quantities, rates and links against the actual BOQ.','راجعت الصفوف المحددة وكمياتها وأسعارها وربطها مع المقايسة الفعلية.'))),
-        FilledButton(onPressed:busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty?null:save,child:Text(tr(c,'Record ${selected.length} reviewed items','حفظ ${selected.length} بندًا مراجعًا'))),
+        CheckboxListTile(value:confirmed,onChanged:busy||uncertain?null:(v)=>setState(()=>confirmed=v??false),title:Text(tr(c,'I checked the selected source rows, quantities, rates, links and any shared tolerance against the actual evidence.','راجعت الصفوف المحددة وكمياتها وأسعارها وربطها وأي نسبة سماح مشتركة مع المستندات الفعلية.'))),
+        FilledButton(onPressed:busy||failed||uncertain||!confirmed||selected.isEmpty||reason.text.trim().isEmpty||!validTolerance?null:save,child:Text(tr(c,'Record ${selected.length} reviewed items','حفظ ${selected.length} بندًا مراجعًا'))),
       ])),
     ]))));
   }

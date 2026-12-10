@@ -127,7 +127,7 @@ class BoqLedgerRepository(ClaimRepository):
         report.update(work_order_id=oid,claim_id=cid,approved_items=[self._item({k:r[k] for k in display_fields}) for r in items],
             current_set=self._item(current) if current else None,
             current_lines=[{"po_item_id":iid,"quantity":format(q,"f")} for iid,q in (proposal or {}).items()],
-            item_catalog_complete=False)
+            item_catalog_complete=self._catalog(c,org,oid)["complete"])
         return report
 
     def order_quantities(self,actor,org,oid):
