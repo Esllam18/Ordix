@@ -152,3 +152,28 @@ def preview_adjustment(organization_id: UUID,order_id: UUID,body: WorkOrderAdjus
 @router.post("/work-orders/{order_id}/status/preview")
 def preview_transition(organization_id: UUID,order_id: UUID,body: WorkOrderTransition,response: Response,user: User=Depends(current_user),repo: WorkOrderRepository=Depends(work_order_repository)):
     return run(response,lambda:repo.preview_change(user.id,str(organization_id),str(order_id),body,"status"))
+
+
+from .claim_domain import ClaimInput
+from .claim_repository import ClaimRepository
+
+
+def claim_repository():
+    return ClaimRepository(get_engine())
+
+
+@router.get("/claims")
+def claims(organization_id: UUID,response: Response,work_order_id: UUID | None=None,contract_id: UUID | None=None,
+           q: str=Query("",max_length=160),offset: int=Query(0,ge=0,le=1000000),limit: int=Query(50,ge=1,le=100),
+           user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.claims(user.id,str(organization_id),str(work_order_id) if work_order_id else None,q.strip(),offset,limit,str(contract_id) if contract_id else None))
+
+
+@router.post("/claims/preview")
+def preview_claim(organization_id: UUID,body: ClaimInput,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.preview_claim(user.id,str(organization_id),body))
+
+
+@router.post("/claims",status_code=201)
+def create_claim(organization_id: UUID,body: ClaimInput,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.create_claim(user.id,str(organization_id),body))

@@ -10,6 +10,7 @@ from app.modules.organizations.team_domain import TeamMissing, TeamConflict
 from .repository import ContractRepository
 from .work_order_domain import number_key, WorkOrderInput
 from .allocation import allocation, next_status, adjusted_value
+from .claim_insights import claim_balance
 from .work_order_insights import review_order
 
 
@@ -119,11 +120,12 @@ class WorkOrderRepository(ContractRepository):
         increases=sum((h["amount"] for h in history if h["kind"]=="increase"),Decimal(0))
         decreases=sum((h["amount"] for h in history if h["kind"]=="decrease"),Decimal(0))
         difference=None if row["original_value"] is None else row["current_value"]-row["original_value"]-increases+decreases
+        claims=c.execute(text("SELECT status,currency,net_value,gross_value FROM claims WHERE organization_id=:org AND work_order_id=:id"),{"org":org,"id":oid}).mappings().all()
         return {"order":self._row(row),"allocation":allocation(contract,orders),
                 "adjustments":{"increases":format(increases,"f"),"decreases":format(decreases,"f"),
                 "count":sum(h["kind"]!="status" for h in history),"opening_difference":None if difference is None else format(difference,"f")},
                 "history":[{**h,"amount":None if h["amount"] is None else format(h["amount"],"f")} for h in history],
-                "as_of":self._today().isoformat(),"claim_metrics":None}
+                "as_of":self._today().isoformat(),"claim_metrics":claim_balance(row,claims)}
 
     def order_detail(self,actor,org,oid):
         with self.engine.begin() as c:
