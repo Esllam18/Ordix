@@ -21,7 +21,7 @@ def valid_office(data: bytes, media: str) -> bool:
             entries = package.infolist()
             names = set()
             total = 0
-            entry_limit = (128 if media == XLSX else 25) * 1024 * 1024
+            entry_limit = (224 if media == XLSX else 25) * 1024 * 1024
             total_limit = (256 if media == XLSX else 64) * 1024 * 1024
             if len(entries) > 2000:
                 return False
