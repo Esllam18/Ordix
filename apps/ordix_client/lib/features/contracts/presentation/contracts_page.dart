@@ -258,6 +258,10 @@ class _ContractFormState extends State<_ContractForm> {
   void initState() { super.initState(); scope = widget.scopes.any((s) => s['id'] == widget.initialScope) ? widget.initialScope : null; }
   @override
   void dispose() { number.dispose(); name.dispose(); value.dispose(); currency.dispose(); super.dispose(); }
+  String scopeName(String id) {
+    final item = widget.scopes.firstWhere((r) => r['id'] == id);
+    return tr(context, (item['name_en'] ?? item['name_ar']).toString(), item['name_ar'].toString());
+  }
   String? requiredField(String? v) => v == null || v.trim().isEmpty ? tr(context,'Required','مطلوب') : null;
   String? money(String? v) => RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim() ?? '') ? null : tr(context,'Use a nonnegative amount, up to 4 decimals','أدخل مبلغًا غير سالب وحتى 4 منازل عشرية');
   String? date(DateTime? v) => v?.toIso8601String().split('T').first;
@@ -275,10 +279,23 @@ class _ContractFormState extends State<_ContractForm> {
     title: Text(tr(context, 'New contract', 'إضافة عقد')),
     content: SizedBox(width: 460, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextFormField(controller: number, maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
-      DropdownButtonFormField<String>(value: scope, isExpanded: true,
-        decoration: InputDecoration(labelText: tr(context,'Scope','النطاق')),
-        validator: requiredField, onChanged: (v) => setState(() => scope = v),
-        items: [for (final s in widget.scopes) DropdownMenuItem(value: s['id'] as String, child: Text(tr(context,(s['name_en'] ?? s['name_ar']).toString(),s['name_ar'].toString()), overflow: TextOverflow.ellipsis))]),
+      FormField<String>(
+        initialValue: scope,
+        validator: requiredField,
+        builder: (field) => InputDecorator(
+          decoration: InputDecoration(labelText: tr(context,'Scope','النطاق'), errorText: field.errorText),
+          child: InkWell(
+            onTap: () async {
+              final picked = await showDialog<String>(context: context, builder: (context) => _ScopeSearch(scopes: widget.scopes));
+              if (mounted && picked != null) { setState(() => scope = picked); field.didChange(picked); }
+            },
+            child: Row(children: [
+              Expanded(child: Text(scope == null ? tr(context,'Select scope','اختيار النطاق') : scopeName(scope!))),
+              const Icon(Icons.expand_more),
+            ]),
+          ),
+        ),
+      ),
       const SizedBox(height: 12),
       TextFormField(controller: name, maxLength: 240, decoration: InputDecoration(labelText: tr(context,'Contract name (optional)','اسم العقد (اختياري)'))),
       TextFormField(controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Contract value','قيمة العقد'))),
@@ -341,4 +358,33 @@ class _DocumentSearchState extends State<_DocumentSearch> {
     ])),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context,'Cancel','إلغاء')))],
   );
+}
+
+class _ScopeSearch extends StatefulWidget {
+  const _ScopeSearch({required this.scopes});
+  final List<Map<String,dynamic>> scopes;
+  @override
+  State<_ScopeSearch> createState() => _ScopeSearchState();
+}
+
+class _ScopeSearchState extends State<_ScopeSearch> {
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.scopes.where((r) => [r['name_ar'], r['name_en'], r['reference_code']]
+        .any((v) => (v ?? '').toString().toLowerCase().contains(query.trim().toLowerCase())));
+    return AlertDialog(
+      title: Text(tr(context,'Select scope','اختيار النطاق')),
+      content: SizedBox(width: 420, height: 300, child: Column(children: [
+        TextField(autofocus: true, onChanged: (v) => setState(() => query = v),
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(context,'Search scopes','بحث في النطاقات'))),
+        Expanded(child: ListView(children: [
+          for (final r in matches) ListTile(title: Text(tr(context,(r['name_en'] ?? r['name_ar']).toString(),r['name_ar'].toString())),
+            subtitle: Text((r['reference_code'] ?? '').toString()), onTap: () => Navigator.pop(context,r['id'] as String)),
+          if (matches.isEmpty) Padding(padding: const EdgeInsets.all(12),child: Text(tr(context,'No matching scopes','لا توجد نطاقات مطابقة'))),
+        ])),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(context),child: Text(tr(context,'Cancel','إلغاء')))],
+    );
+  }
 }
