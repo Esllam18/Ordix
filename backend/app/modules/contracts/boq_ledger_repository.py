@@ -51,6 +51,9 @@ class BoqLedgerRepository(ClaimRepository):
                 parent=self._parent(c,org,kind,rid)
                 if parent["boq_document_id"]!=str(body.source_document_id) or parent["boq_document_version"]!=body.source_version or parent["status"]=="cancelled":
                     raise TeamConflict()
+                count=c.execute(text(f"SELECT count(*) FROM {table} WHERE organization_id=:org AND {key}=:id"),{"org":org,"id":rid}).scalar_one()
+                if count+len(body.items)>2000:
+                    raise TeamConflict()
                 saved=[]
                 for item in body.items:
                     raw=source.get(item.row)
@@ -111,8 +114,16 @@ class BoqLedgerRepository(ClaimRepository):
         if cid is not None and proposal is None:
             proposal={iid:q for (claim,iid),q in lines.items() if claim==cid}
             complete=bool(current and current["complete"])
-        report=compare_live(items,effective,{k:v["complete"] for k,v in sets.items()},lines,cid,proposal,complete)
-        report.update(work_order_id=oid,claim_id=cid,approved_items=[self._item(r) for r in items],
+        ids={r["id"] for r in items}
+        recorded={}
+        for claim,iid in lines:
+            recorded.setdefault(claim,set()).add(iid)
+        coverage={k:bool(v["complete"] and ids==recorded.get(k,set())) for k,v in sets.items()}
+        complete=bool(complete and ids==set(proposal or {})) if cid is not None else False
+        report=compare_live(items,effective,coverage,lines,cid,proposal,complete)
+        # Do not echo heavy raw workbook snapshots for every claim review.
+        display_fields=("id","code","description","unit","quantity","rate","rate_basis","tolerance_percent","contract_item_id")
+        report.update(work_order_id=oid,claim_id=cid,approved_items=[self._item({k:r[k] for k in display_fields}) for r in items],
             current_set=self._item(current) if current else None,
             current_lines=[{"po_item_id":iid,"quantity":format(q,"f")} for iid,q in (proposal or {}).items()],
             item_catalog_complete=False)
@@ -140,7 +151,7 @@ class BoqLedgerRepository(ClaimRepository):
         proposal={str(x.po_item_id):x.quantity for x in body.lines}
         report=self._report(c,org,row["work_order_id"],cid,proposal,body.complete)
         ids={x["id"] for x in report["approved_items"]}
-        if not proposal.keys()<=ids or (body.complete and not ids):
+        if not proposal.keys()<=ids or (body.complete and (not ids or set(proposal)!=ids)):
             raise TeamConflict()
         # Completion certifies reviewed coverage of the claim, NOT that the entire PO catalog is imported.
         report["review_token"]=sha256(json.dumps({"org":org,"claim":cid,"body":body.model_dump(mode="json",exclude={"review_token"}),

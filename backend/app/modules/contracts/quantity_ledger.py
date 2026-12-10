@@ -8,6 +8,7 @@ def compare_live(items, effective_claims, reviewed_sets, line_quantities, curren
 
     effective_claims contains all issued/approved IDs. reviewed_sets maps ID to
     reviewed completeness, lines are keyed by (claim ID, PO item ID).
+    Caller must verify completeness against the current approved item catalog.
     With a current claim, other effective records form the base, regardless of date.
     Without one, report the current live total. A partial current set is not a forecast.
     """
