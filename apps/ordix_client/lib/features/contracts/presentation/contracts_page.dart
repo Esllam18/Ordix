@@ -926,7 +926,13 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
         Text(tr(c,"Incomparable work orders excluded: ${d['claim_metrics']['excluded_orders']}","تكليفات مستبعدة لعدم إمكانية المقارنة: ${d['claim_metrics']['excluded_orders']}")),
         const SizedBox(height:12),
         Text(tr(c,"Contracts: ${d['contract_count']} · Work orders: ${d['work_order_count']} · Claims: ${d['claim_count']}","العقود: ${d['contract_count']} · التكليفات: ${d['work_order_count']} · المستخلصات: ${d['claim_count']}")),
-        Text(tr(c,'Forecast not available; no predicted values are assumed.','التوقعات غير متاحة؛ لا نفترض قيمًا مستقبلية.'),style:theme.textTheme.bodySmall),
+        const SizedBox(height:16),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge),
+          Text(tr(c,'Conditional financial and quantity exhaustion scenarios, and current approval bottlenecks.','سيناريوهات استنفاد القيم والكميات، ومراحل الاعتماد المتكدسة حاليًا.')),
+          Text(tr(c,'Requires three complete months of positive recorded consumption. No forecast without sufficient data.','يتطلب استهلاكًا مسجلًا في ثلاثة شهور كاملة متتالية. لا توقع بلا بيانات كافية.'),style:theme.textTheme.bodySmall),
+          FilledButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_PredictiveDialog(api:api,token:token,org:org));if(current)await load();},icon:const Icon(Icons.insights_outlined),label:Text(tr(c,'Explore risks','تحليل المخاطر المستقبلية'))),
+        ])),
         Text(tr(c,"As of ${d['as_of']}","وقت تحديث البيانات: ${d['as_of']}"),style:theme.textTheme.labelSmall),
       ],
     ]);
@@ -2620,5 +2626,112 @@ class _ClaimAllowanceDialogState extends State<_ClaimAllowanceDialog>{
         ]else if(r['net_value']==null)Text(tr(c,'Record a known pre-tax value first.','سجل القيمة قبل الضريبة أولًا.')),
       ])),
     ]))));
+  }
+}
+
+
+class _PredictiveDialog extends StatefulWidget{
+  const _PredictiveDialog({required this.api,required this.token,required this.org});
+  final ContractsApi api;
+  final String token,org;
+  @override
+  State<_PredictiveDialog> createState()=>_PredictiveDialogState();
+}
+class _PredictiveDialogState extends State<_PredictiveDialog>{
+  Map<String,dynamic>? data;
+  bool busy=true,failed=false;
+  String selected='financial';
+  @override
+  void initState(){super.initState();load();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;data=null;});
+    try{
+      final r=await widget.api.request(widget.token,widget.org,'predictive-insights') as Map<String,dynamic>;
+      if(mounted)setState(()=>data=r);
+    }catch(_){if(mounted)setState(()=>failed=true);}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  String stateLabel(BuildContext c,String v)=>tr(c,const {
+    'scenario_available':'Scenario available','limit_reached':'Limit reached','limit_unknown':'Limit unknown',
+    'history_incomplete':'Incomplete history','insufficient_history':'Insufficient history','basis_unknown':'Financial basis incompatible',
+    'catalog_missing':'POs without items','coverage_incomplete':'Incomplete quantity coverage'
+  }[v]??v,const {
+    'scenario_available':'سيناريو متاح','limit_reached':'الحد مستنفد بالفعل','limit_unknown':'الحد غير معروف',
+    'history_incomplete':'تاريخ أو قيمة ناقصة','insufficient_history':'بيانات تاريخية غير كافية','basis_unknown':'الأساس المالي غير قابل للمقارنة',
+    'catalog_missing':'تكليفات بلا بنود','coverage_incomplete':'مراجعة الكميات غير مكتملة'
+  }[v]??v);
+  Future<void> open(Map r,bool quantities)async{
+    final id=r['work_order_id'] as String;
+    await showDialog<void>(context:context,builder:(_)=>quantities
+      ?_QuantityWorkspace(api:widget.api,token:widget.token,org:widget.org,id:id,isClaim:false)
+      :_PoDetail(api:widget.api,token:widget.token,org:widget.org,id:id));
+    if(mounted)await load();
+  }
+  Widget scenarioCard(BuildContext c,Map r,bool quantities){
+    final theme=Theme.of(c), reached=r['state']=='limit_reached';
+    final unit=quantities?r['unit'].toString():r['currency'].toString();
+    final date=r['date_to_limit'];
+    final days=r['days_to_limit'] as int?;
+    final color=reached||(days!=null&&days<=30)?theme.colorScheme.error:days!=null&&days<=90?theme.colorScheme.tertiary:theme.colorScheme.primary;
+    return Card(elevation:0,child:ExpansionTile(
+      leading:Icon(reached?Icons.error_outline:Icons.timeline,color:color),
+      title:Text(quantities?"${r['number']} · ${r['code']}":tr(c,"Work order ${r['number']}","أمر تكليف ${r['number']}")),
+      subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(reached?tr(c,'Limit already reached','الحد مستنفد بالفعل'):date!=null?tr(c,"Conditional date: $date · $days days","تاريخ مشروط: $date · $days يوم"):tr(c,'Beyond 365-day horizon','خارج أفق التوقع 365 يومًا'),style:TextStyle(color:color)),
+        Text(tr(c,"Remaining: ${r['remaining']} $unit","المتبقي: ${r['remaining']} $unit")),
+      ]),
+      children:[Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(!quantities)Text(_basisLabel(c,r['amount_basis'] as String?)),
+        Text(tr(c,"Current limit: ${r['limit']} $unit","الحد الحالي: ${r['limit']} $unit")),
+        Text(tr(c,"Recorded consumption: ${r['consumed']} $unit","الاستهلاك المسجل: ${r['consumed']} $unit")),
+        if(!reached)...[
+          Text("${r['window_start']} — ${r['window_end']}"),
+          Text(tr(c,"Average per day: ${r['daily_rate']} $unit","المتوسط اليومي: ${r['daily_rate']} $unit")),
+          for(final m in r['monthly'] as List)Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[Expanded(child:Text(m['month'].toString())),Text("${m['value']} $unit",textDirection:TextDirection.ltr)])),
+        ],
+        TextButton.icon(onPressed:()=>open(r,quantities),icon:const Icon(Icons.arrow_forward),label:Text(quantities?tr(c,'Open quantity review','فتح تحليل الكميات'):tr(c,'Open work order','فتح أمر التكليف'))),
+      ]))],
+    ));
+  }
+  @override
+  Widget build(BuildContext c){
+    final d=data, theme=Theme.of(c);
+    final quantities=selected=='quantities';
+    final rows=(d?[selected] as List?)??[];
+    final counts=(d?[quantities?'quantity_counts':'financial_counts'] as Map?)??{};
+    return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:860,maxHeight:820),child:Column(children:[
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge)),IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry loading scenarios','إعادة تحميل السيناريوهات'))),
+      Expanded(child:d==null?const SizedBox():ListView(padding:const EdgeInsets.all(16),children:[
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Conditional scenarios, not promises','سيناريوهات مشروطة وليست مواعيد مؤكدة'),style:theme.textTheme.titleMedium),
+          Text(tr(c,'Only issued POs under active contracts. Based on recorded claim dates and the previous three complete positive months; current month is excluded from the rate, included in the balance. No execution or cash forecast.','التكليفات الصادرة في العقود السارية فقط. حسب تاريخ المستخلص المسجل وآخر ثلاثة شهور كاملة ذات استهلاك موجب. الشهر الجاري يدخل الرصيد لا المتوسط. ليس توقعًا للتنفيذ أو الصرف.')),
+          Text(tr(c,"Eligible work orders: ${d['eligible_order_count']}","تكليفات في نطاق التحليل: ${d['eligible_order_count']}")),
+        ])),
+        const SizedBox(height:12),
+        Wrap(spacing:8,runSpacing:8,children:[
+          for(final entry in [('financial',tr(c,'Financial limits','الحدود المالية')),('quantities',tr(c,'Quantity limits','حدود الكميات')),('stages',tr(c,'Workflow bottlenecks','اختناقات الاعتماد'))])
+            ChoiceChip(label:Text(entry.$2),selected:selected==entry.$1,onSelected:(_)=>setState(()=>selected=entry.$1)),
+        ]),
+        const SizedBox(height:12),
+        if(selected=='stages')...[
+          Text(tr(c,'Current workload, not predicted completion time','التكدس الحالي، وليس توقعًا لموعد الانتهاء'),style:theme.textTheme.titleMedium),
+          for(final r in rows)Card(elevation:0,child:ListTile(
+            title:Text(r['name'].toString()),
+            subtitle:Text(tr(c,"Open: ${r['open_count']} · Target: ${r['target_days']??'—'} days · Longest: ${r['longest_days']??'—'}","مفتوح: ${r['open_count']} · المستهدف: ${r['target_days']??'—'} يوم · أطول مدة: ${r['longest_days']??'—'}")),
+            trailing:Text(tr(c,"Overdue ${r['overdue_count']}","متأخر ${r['overdue_count']}"),style:TextStyle(color:r['overdue_count']>0?theme.colorScheme.error:theme.colorScheme.primary)),
+          )),
+        ]else...[
+          Text(tr(c,'Data readiness','جاهزية البيانات'),style:theme.textTheme.titleMedium),
+          for(final e in counts.entries)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(stateLabel(c,e.key.toString()))),Text(e.value.toString())])),
+          if(rows.isEmpty)SignalPanel(child:Text(tr(c,'No eligible scenarios or reached limits in recorded data. Review missing history and coverage.','لا توجد سيناريوهات مؤهلة أو حدود مستنفدة في البيانات المسجلة. راجع التاريخ والتغطية الناقصة.'))),
+          if(quantities)Text(tr(c,'Quantity scenarios require a certified PO catalog, complete latest reviews and documented tolerance.','سيناريوهات الكميات تتطلب مقايسة مؤكدة الاكتمال ومراجعة كاملة ونسبة سماح موثقة.')),
+          for(final r in rows)scenarioCard(c,r as Map,quantities),
+          if((d[quantities?'quantity_result_count':'financial_result_count'] as int)>rows.length)Text(tr(c,'Showing the first 20 results ordered by limit status and earliest scenario date.','عرض أول 20 نتيجة حسب استنفاد الحد وأقرب تاريخ مشروط.')),
+        ],
+        Text(tr(c,"As of ${d['as_of']}","وقت التحليل: ${d['as_of']}"),style:theme.textTheme.labelSmall),
+      ])),
+    ])));
   }
 }
