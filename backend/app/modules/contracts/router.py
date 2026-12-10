@@ -334,3 +334,19 @@ def preview_allowances(organization_id: UUID,claim_id: UUID,body: AllowanceRevie
 @router.post("/claims/{claim_id}/allowances")
 def save_allowances(organization_id: UUID,claim_id: UUID,body: AllowanceReview,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
     return run(response,lambda:repo.save_allowance(user.id,str(organization_id),str(claim_id),body))
+
+
+from .command_center_repository import CommandCenterRepository
+
+
+def command_center_repository():
+    return CommandCenterRepository(get_engine())
+
+
+@router.get("/command-center")
+def command_center_overview(organization_id: UUID,response: Response,
+    severity: Literal["all","high","warning","review"]="all",
+    entity: Literal["all","contract","work_order","claim"]="all",
+    offset: int=Query(0,ge=0,le=1000000),limit: int=Query(40,ge=1,le=100),
+    user: User=Depends(current_user),repo: CommandCenterRepository=Depends(command_center_repository)):
+    return run(response,lambda:repo.overview(user.id,str(organization_id),severity,entity,offset,limit))

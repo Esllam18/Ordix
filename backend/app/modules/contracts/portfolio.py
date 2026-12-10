@@ -4,7 +4,7 @@ from datetime import date
 from .allocation import allocation
 
 
-def portfolio_summary(rows, today: date, orders_by_contract=None):
+def portfolio_summary(rows, today: date, orders_by_contract=None, *, alert_limit=30):
     """Read model only. Never mix currencies, tax bases, or cancelled records."""
     totals = defaultdict(lambda: {"count": 0, "current_value": Decimal(0)})
     counts = defaultdict(int)
@@ -66,4 +66,4 @@ def portfolio_summary(rows, today: date, orders_by_contract=None):
     return {"as_of":today.isoformat(),"contract_count":len(rows),"status_counts":dict(counts),
         "included_count":sum(v["count"] for v in totals.values()),
         "groups":[{"currency":k[0],"amount_basis":k[1],"count":v["count"],"current_value":format(v["current_value"],"f")} for k,v in sorted(totals.items())],
-        "alert_count":len(alerts),"alerts":alerts[:30],"po_metrics":po_metrics,"claim_metrics":None}
+        "alert_count":len(alerts),"alerts":alerts[:alert_limit],"po_metrics":po_metrics,"claim_metrics":None}
