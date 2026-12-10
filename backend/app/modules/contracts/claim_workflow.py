@@ -1,8 +1,8 @@
 """Default workflow recovered from Optimum Claims V33, not live legacy settings."""
 from copy import deepcopy
 
-VERSION = "optimum-v33-default-1"
-PHASES = ("تحت الإعداد", "تحت الاعتماد", "تحت المراجعة", "معتمد")
+VERSION = "ordix-owner-v33-2"
+PHASES = ("تحت التنفيذ", "تحت الإعداد", "تحت الاعتماد", "تحت المراجعة", "معتمد")
 STAGES = [
   {
     "id": "field-survey",
@@ -188,11 +188,26 @@ STAGES = [
   }
 ]
 
+# Owner correction: execution precedes preparation. No verified target or
+# approval requirements for this phase; do not infer them from V33.
+STAGES = [{
+    "id": "under-execution",
+    "position": 1,
+    "name_ar": "تحت التنفيذ",
+    "name_en": "Under execution",
+    "phase_ar": "تحت التنفيذ",
+    "owner_ar": "",
+    "sla_days": None,
+    "legacy_approval_role": None,
+    "legacy_required_fields": [],
+    "required_documents_ar": [],
+}, *[{**s, "position": s["position"]+1} for s in STAGES]]
+
 
 def workflow_template():
     return {"version": VERSION, "phases": list(PHASES),
             "stages": deepcopy(STAGES), "approval_enabled": False,
-            "source": "Optimum Claims V33 default smart-ops configuration",
+            "source": "Optimum Claims V33 default smart-ops configuration + owner correction",
             "sla_is_target": True}
 
 

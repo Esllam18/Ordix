@@ -1437,7 +1437,7 @@ class _ClaimsRegisterState extends State<_ClaimsRegister>{
       for(final r in rows)Padding(padding:const EdgeInsets.only(bottom:10),child:Card(elevation:0,child:InkWell(onTap:()=>showDialog<void>(context:c,builder:(_)=>_ClaimDetail(row:r)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[Expanded(child:Text(r['number'].toString(),style:theme.textTheme.titleMedium)),Text(_claimStatus(c,r['status']))]),
         Text('${r['po_number']} · ${r['contract_number']} · ${r['claim_date']}'),
-        Text([r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · ')),
+        Text([r['claim_type'],r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · ')),
         const SizedBox(height:12),
         Text(tr(c,'Including tax','شامل الضريبة'),style:theme.textTheme.labelSmall),
         Text('${_displayMoney(r['gross_value'])} ${r['currency']}',style:theme.textTheme.headlineSmall?.copyWith(color:theme.colorScheme.primary),textDirection:TextDirection.ltr),
@@ -1490,7 +1490,13 @@ class _ClaimEditor extends StatefulWidget{
 }
 class _ClaimEditorState extends State<_ClaimEditor>{
   final form=GlobalKey<FormState>();
-  final number=TextEditingController(),net=TextEditingController(),tax=TextEditingController(),gross=TextEditingController(),notes=TextEditingController(),reason=TextEditingController();
+  final number=TextEditingController(),net=TextEditingController(),tax=TextEditingController(),gross=TextEditingController(),notes=TextEditingController(),reason=TextEditingController(),claimType=TextEditingController();
+  List<Map<String,dynamic>> types=[];
+  @override
+  void initState(){super.initState();loadTypes();}
+  Future<void> loadTypes()async{
+    try{final r=await widget.api.request(widget.token,widget.org,'claim-types') as Map<String,dynamic>;if(mounted)setState(()=>types=(r['types'] as List).cast<Map<String,dynamic>>());}catch(_){/* Custom input remains available. */}
+  }
   DateTime claimDate=DateTime.now();
   DateTime? start,end;
   Map<String,dynamic>? document,report;
@@ -1499,7 +1505,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
   String? error;
   bool busy=false,split=false,uncertain=false;
   @override
-  void dispose(){for(final x in [number,net,tax,gross,notes,reason]){x.dispose();}super.dispose();}
+  void dispose(){for(final x in [number,net,tax,gross,notes,reason,claimType]){x.dispose();}super.dispose();}
   String? date(DateTime? d)=>d?.toIso8601String().split('T').first;
   String? amount(String? v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim()??'')?null:tr(context,'Invalid amount','مبلغ غير صحيح');
   Future<void> pickDate(String key)async{
@@ -1508,7 +1514,7 @@ class _ClaimEditorState extends State<_ClaimEditor>{
   }
   Future<void> preview()async{
     if(!form.currentState!.validate())return;
-    final body=<String,Object?>{'work_order_id':widget.order['id'],'number':number.text.trim(),'claim_date':date(claimDate),'period_start':date(start),'period_end':date(end),'net_value':split?net.text.trim():null,'tax_value':split?tax.text.trim():null,'gross_value':gross.text.trim(),'status':status,'document_id':document?['id'],'notes':notes.text.trim().isEmpty?null:notes.text.trim()};
+    final body=<String,Object?>{'work_order_id':widget.order['id'],'number':number.text.trim(),'claim_type':claimType.text.trim().isEmpty?null:claimType.text.trim(),'claim_date':date(claimDate),'period_start':date(start),'period_end':date(end),'net_value':split?net.text.trim():null,'tax_value':split?tax.text.trim():null,'gross_value':gross.text.trim(),'status':status,'document_id':document?['id'],'notes':notes.text.trim().isEmpty?null:notes.text.trim()};
     setState((){busy=true;error=null;});
     try{
       final r=await widget.api.request(widget.token,widget.org,'claims/preview',body:body,post:true) as Map<String,dynamic>;
@@ -1546,6 +1552,8 @@ class _ClaimEditorState extends State<_ClaimEditor>{
       if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
       if(r==null)Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         TextFormField(controller:number,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Claim code','رقم المستخلص')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
+        TextFormField(controller:claimType,enabled:!busy,maxLength:120,decoration:InputDecoration(labelText:tr(c,'Claim type (or enter custom)','نوع المستخلص أو نوع مخصص'))),
+        if(types.isNotEmpty)Wrap(spacing:6,runSpacing:4,children:[for(final x in types)ActionChip(label:Text(tr(c,x['en'].toString(),x['ar'].toString())+(x['source']=='suggested'?tr(c,' (suggested)',' (مقترح)'):'')),onPressed:busy?null:()=>claimType.text=x['ar'].toString())]),
         DropdownButtonFormField<String>(value:status,items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_claimStatus(c,x)))],onChanged:busy?null:(v)=>setState(()=>status=v!)),
         Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pickDate('claim'),child:Text(tr(c,'Claim: ${date(claimDate)}','المستخلص: ${date(claimDate)}'))),OutlinedButton(onPressed:busy?null:()=>pickDate('start'),child:Text(date(start)??tr(c,'Period start','بداية الفترة'))),OutlinedButton(onPressed:busy?null:()=>pickDate('end'),child:Text(date(end)??tr(c,'Period end','نهاية الفترة')))]),
         TextFormField(controller:gross,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Total including tax','المبلغ شامل الضريبة'))),
@@ -1581,7 +1589,7 @@ class _ClaimDetail extends StatelessWidget{
   Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Claim details','تفاصيل المستخلص')+' · '+row['number'].toString()),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
     Text('${_displayMoney(row['gross_value'])} ${row['currency']}',style:Theme.of(c).textTheme.headlineMedium,textDirection:TextDirection.ltr),
     Text(tr(c,'Including tax','شامل الضريبة')),
-    for(final x in [[tr(c,'Before tax','قبل الضريبة'),_displayMoney(row['net_value'])],[tr(c,'Tax','الضريبة'),_displayMoney(row['tax_value'])],[tr(c,'Status','الحالة'),_claimStatus(c,row['status'])],[tr(c,'Work order','أمر التكليف'),row['po_number']],[tr(c,'Contract','العقد'),row['contract_number']],[tr(c,'Client','العميل'),row['client_name']],[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Date','التاريخ'),row['claim_date']],[tr(c,'Document','المستند'),row['document_name']]])
+    for(final x in [[tr(c,'Before tax','قبل الضريبة'),_displayMoney(row['net_value'])],[tr(c,'Tax','الضريبة'),_displayMoney(row['tax_value'])],[tr(c,'Claim type','نوع المستخلص'),row['claim_type']],[tr(c,'Status','الحالة'),_claimStatus(c,row['status'])],[tr(c,'Work order','أمر التكليف'),row['po_number']],[tr(c,'Contract','العقد'),row['contract_number']],[tr(c,'Client','العميل'),row['client_name']],[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Date','التاريخ'),row['claim_date']],[tr(c,'Document','المستند'),row['document_name']]])
       ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(x[0].toString()),subtitle:Text(x[1]?.toString()??'—')),
     if(row['notes']!=null)Text(row['notes'].toString()),
     if(row['review_reason']!=null)Text(row['review_reason'].toString()),
@@ -1614,7 +1622,7 @@ class _ClaimWorkflowReferenceState extends State<_ClaimWorkflowReference> {
   Widget build(BuildContext c)=>AlertDialog(
     title:Text(tr(c,'Approval workflow reference','دورة الاعتماد — المسار المرجعي')),
     content:SizedBox(width:540,height:520,child:ListView(children:[
-      Text(tr(c,'Recovered default from Optimum Claims. Reference only; no approval actions enabled yet.','المسار الافتراضي من النظام القديم. للعرض المرجعي فقط؛ إجراءات الاعتماد لم تُفعّل بعد.')),
+      Text(tr(c,'Recovered default from Optimum Claims, with owner corrections. Reference only; no approval actions enabled yet.','المسار الافتراضي من النظام القديم بعد تصحيح المالك. للعرض المرجعي فقط؛ إجراءات الاعتماد لم تُفعّل بعد.')),
       if(busy)const LinearProgressIndicator(),
       if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
       if(template!=null)for(final phase in template!['phases'] as List)...[
@@ -1624,7 +1632,7 @@ class _ClaimWorkflowReferenceState extends State<_ClaimWorkflowReference> {
           ListTile(contentPadding:EdgeInsets.zero,leading:CircleAvatar(child:Text(stage['position'].toString())),
             title:Text(tr(c,stage['name_en'].toString(),stage['name_ar'].toString())),
             subtitle:Text([stage['owner_ar'],(stage['required_documents_ar'] as List).join('، ')].join(' · ')),
-            trailing:Text(tr(c,"${stage['sla_days']} days","${stage['sla_days']} أيام"))),
+            trailing:Text(stage['sla_days']==null?tr(c,'Not set','غير محددة'):tr(c,"${stage['sla_days']} days","${stage['sla_days']} أيام"))),
       ],
     ])),
     actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);

@@ -78,3 +78,10 @@ class ClaimRepository(WorkOrderRepository):
         with self.engine.begin() as c:
             self._authorize(c,actor,org,"contracts.read")
             return workflow_template()
+
+
+    def type_catalog(self,actor,org):
+        from .claim_types import claim_types
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.read")
+            return claim_types()

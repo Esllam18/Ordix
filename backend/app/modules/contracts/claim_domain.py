@@ -10,6 +10,7 @@ class ClaimInput(BaseModel):
     model_config=ConfigDict(extra="forbid")
     work_order_id: UUID
     number: Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
+    claim_type: Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=120)] | None = None
     claim_date: date
     period_start: date | None = None
     period_end: date | None = None

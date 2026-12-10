@@ -182,3 +182,8 @@ def create_claim(organization_id: UUID,body: ClaimInput,response: Response,user:
 @router.get("/claim-workflow")
 def claim_workflow(organization_id: UUID,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
     return run(response,lambda:repo.workflow_catalog(user.id,str(organization_id)))
+
+
+@router.get("/claim-types")
+def claim_type_catalog(organization_id: UUID,response: Response,user: User=Depends(current_user),repo: ClaimRepository=Depends(claim_repository)):
+    return run(response,lambda:repo.type_catalog(user.id,str(organization_id)))
