@@ -89,9 +89,9 @@ class LibraryRepository(SqlDocumentsRepository):
             obj = str(uuid4())
             params = {"org": org, "id": doc_id, "number": version, "object": obj, "filename": filename,
                       "media": media, "size": len(data), "digest": sha256(data).hexdigest(),
-                      "actor": actor, "now": datetime.now(timezone.utc)}
-            c.execute(text("INSERT INTO document_versions (organization_id,document_id,number,object_id,filename,media_type,size_bytes,sha256,uploaded_by,created_at) "
-                           "VALUES (:org,:id,:number,:object,:filename,:media,:size,:digest,:actor,:now)"), params)
+                      "actor": actor, "now": datetime.now(timezone.utc), "backend": self.write_backend}
+            c.execute(text("INSERT INTO document_versions (organization_id,document_id,number,object_id,filename,media_type,size_bytes,sha256,uploaded_by,created_at,storage_backend) "
+                           "VALUES (:org,:id,:number,:object,:filename,:media,:size,:digest,:actor,:now,:backend)"), params)
             c.execute(text("UPDATE documents SET current_version=:number,current_object_id=:object,size_bytes=:size,sha256=:digest "
                            "WHERE organization_id=:org AND id=:id"), params)
             self._event(c, actor, org, doc_id, "document.version_added")
@@ -101,12 +101,12 @@ class LibraryRepository(SqlDocumentsRepository):
     def version_content(self, actor, org, doc_id, number):
         with self.engine.begin() as c:
             self._authorize(c, actor, org, "documents.read")
-            row = c.execute(text("SELECT object_id,filename,size_bytes,sha256 FROM document_versions "
+            row = c.execute(text("SELECT object_id,filename,size_bytes,sha256,storage_backend FROM document_versions "
                                  "WHERE organization_id=:org AND document_id=:id AND number=:number"),
                             {"org": org, "id": doc_id, "number": number}).mappings().one_or_none()
             if row is None:
                 raise DocumentMissing()
-            data = self.storage.read(org, row["object_id"])
+            data = self.read_object(row["storage_backend"], org, row["object_id"])
             if len(data) != row["size_bytes"] or sha256(data).hexdigest() != row["sha256"]:
                 raise OSError("Stored version integrity check failed")
             return row["filename"], data

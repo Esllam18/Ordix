@@ -5,18 +5,18 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.core.database import ROOT, get_engine
+from app.core.database import get_engine
 from app.modules.identity.domain import User
 from app.modules.identity.router import current_user
 from .library import LibraryRepository
-from .storage import LocalStorage
+from .storage_config import storage_router
 from .router import HEADERS, execute, read_upload_body
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["document library"])
 
 
 def library():
-    return LibraryRepository(get_engine(), LocalStorage(ROOT / ".local" / "documents"))
+    return LibraryRepository(get_engine(), storage_router())
 
 
 class FolderRequest(BaseModel):

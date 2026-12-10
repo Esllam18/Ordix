@@ -34,7 +34,7 @@ def test_real_document_repository(tmp_path):
             c.execute(text("CREATE TABLE organization_memberships (organization_id TEXT, user_id TEXT, role TEXT, active BOOLEAN, PRIMARY KEY(organization_id,user_id))"))
             c.execute(text("CREATE TABLE documents (id TEXT PRIMARY KEY, organization_id TEXT, filename TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, uploaded_by TEXT, created_at TIMESTAMPTZ, archived_at TIMESTAMPTZ, folder_id TEXT, current_version INTEGER DEFAULT 1, current_object_id TEXT)"))
             c.execute(text("CREATE TABLE document_folders (id TEXT PRIMARY KEY, organization_id TEXT, parent_id TEXT, name TEXT)"))
-            c.execute(text("CREATE TABLE document_versions (organization_id TEXT, document_id TEXT, number INTEGER, object_id TEXT, filename TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, uploaded_by TEXT, created_at TIMESTAMPTZ, PRIMARY KEY(document_id,number))"))
+            c.execute(text("CREATE TABLE document_versions (organization_id TEXT, document_id TEXT, number INTEGER, object_id TEXT, filename TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, uploaded_by TEXT, created_at TIMESTAMPTZ, storage_backend TEXT NOT NULL DEFAULT 'local', PRIMARY KEY(document_id,number))"))
             c.execute(text("CREATE TABLE organization_audit (id TEXT PRIMARY KEY, organization_id TEXT, actor_id TEXT, target_id TEXT, action TEXT, created_at TIMESTAMPTZ)"))
             c.execute(text("INSERT INTO identity_users VALUES ('owner',true),('member',true)"))
             c.execute(text("INSERT INTO organizations VALUES (:org,true),(:other,true)"), {"org": org, "other": other})

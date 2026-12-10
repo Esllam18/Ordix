@@ -16,6 +16,17 @@ class SqlDocumentsRepository:
         self.engine = engine
         self.storage = storage
 
+    @property
+    def write_backend(self):
+        return getattr(self.storage, 'write_backend', 'local')
+
+    def read_object(self, backend, org, obj):
+        if hasattr(self.storage, 'for_backend'):
+            return self.storage.for_backend(backend).read(org, obj)
+        if backend != 'local':
+            raise OSError('Original storage backend unavailable')
+        return self.storage.read(org, obj)
+
     def _authorize(self, c, actor, org, permission):
         # Membership writes lock this same organization row exclusively.
         c.execute(text("SELECT id FROM organizations WHERE id=:org FOR SHARE"), {"org": org})
@@ -75,9 +86,9 @@ class SqlDocumentsRepository:
                 "VALUES (:id,:org,:actor,:target,'document.uploaded',:created_at)"
             ), {"id": str(uuid4()), "org": org, "actor": actor,
                 "target": document.id, "created_at": document.created_at})
-            c.execute(text("INSERT INTO document_versions (organization_id,document_id,number,object_id,filename,media_type,size_bytes,sha256,uploaded_by,created_at) "
-                           "VALUES (:org,:id,1,:id,:filename,:media_type,:size_bytes,:sha256,:uploaded_by,:created_at)"),
-                      {**vars(document), "org": org})
+            c.execute(text("INSERT INTO document_versions (organization_id,document_id,number,object_id,filename,media_type,size_bytes,sha256,uploaded_by,created_at,storage_backend) "
+                           "VALUES (:org,:id,1,:id,:filename,:media_type,:size_bytes,:sha256,:uploaded_by,:created_at,:backend)"),
+                      {**vars(document), "org": org, "backend": self.write_backend})
             # No row becomes visible until object storage succeeds and SQL commits.
             # If commit outcome is uncertain, retain the private object for later reconciliation.
             self.storage.put(org, document.id, data)
@@ -116,7 +127,11 @@ class SqlDocumentsRepository:
             values = dict(row)
             object_id = values.pop("current_object_id") or document_id
             document = Document(**values)
-            data = self.storage.read(org, object_id)
+            backend = c.execute(text("SELECT storage_backend FROM document_versions WHERE organization_id=:org AND document_id=:id AND number=:number AND object_id=:obj"),
+                                {"org": org, "id": document_id, "number": document.current_version, "obj": object_id}).scalar_one_or_none()
+            if backend is None:
+                raise OSError("Missing current version storage metadata")
+            data = self.read_object(backend, org, object_id)
             if len(data) != document.size_bytes or sha256(data).hexdigest() != document.sha256:
                 raise OSError("Stored object integrity check failed")
             return document, data

@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app.core.database import ROOT, get_engine
+from app.core.database import get_engine
 from app.modules.identity.domain import User
 from app.modules.identity.router import current_user
 from .application import DocumentService
 from .domain import MAX_BYTES, DocumentDenied, DocumentMissing, DocumentInvalid
 from .repository import SqlDocumentsRepository
-from .storage import LocalStorage
+from .storage_config import storage_router
 from .preview import image_preview
 from .pdf_preview import pdf_preview
 
@@ -39,7 +39,7 @@ class ArchiveRequest(BaseModel):
 
 
 def service():
-    return DocumentService(SqlDocumentsRepository(get_engine(), LocalStorage(ROOT / ".local" / "documents")))
+    return DocumentService(SqlDocumentsRepository(get_engine(), storage_router()))
 
 
 def execute(operation):
