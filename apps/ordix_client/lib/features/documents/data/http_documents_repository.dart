@@ -11,12 +11,16 @@ class HttpDocumentsRepository implements DocumentsRepository {
   Uri _uri(String org, [String tail = '']) =>
     base.resolve('/api/v1/organizations/${Uri.encodeComponent(org)}/documents$tail');
 
-  Future<http.Response> _request(String method, Uri uri, String token, {Uint8List? data}) async {
+  Future<http.Response> _request(String method, Uri uri, String token, {Uint8List? data, Map<String, Object>? json}) async {
     final request = http.Request(method, uri);
     request.headers['Authorization'] = 'Bearer $token';
     if (data != null) {
       request.headers['Content-Type'] = 'application/octet-stream';
       request.bodyBytes = data;
+    }
+    if (json != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(json);
     }
     return (() async {
       final response = await client.send(request);
@@ -36,15 +40,21 @@ class HttpDocumentsRepository implements DocumentsRepository {
   }
 
   @override
-  Future<List<DocumentRecord>> list(String token, String org, int offset) async {
+  Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest'}) async {
     final response = await _request('GET', _uri(org).replace(
-      queryParameters: {'offset': '$offset', 'limit': '50'}), token);
+      queryParameters: {'offset': '$offset', 'limit': '50', 'q': query, 'media': media, 'archived': '$archived', 'sort': sort}), token);
     final rows = jsonDecode(utf8.decode(response.bodyBytes)) as List;
     return rows.map((row) => DocumentRecord(
       id: row['id'] as String, name: row['filename'] as String,
       mediaType: row['media_type'] as String, size: row['size_bytes'] as int,
       createdAt: DateTime.parse(row['created_at'] as String),
+      archived: row['archived_at'] != null,
     )).toList();
+  }
+
+  @override
+  Future<void> setArchived(String token, String org, String id, bool archived) async {
+    await _request('PATCH', _uri(org, '/${Uri.encodeComponent(id)}'), token, json: {'archived': archived});
   }
 
   @override

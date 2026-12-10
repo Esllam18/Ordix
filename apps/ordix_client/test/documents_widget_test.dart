@@ -20,9 +20,17 @@ class FakeDocuments implements DocumentsRepository {
   int reads = 0;
 
   @override
-  Future<List<DocumentRecord>> list(String token, String org, int offset) async {
+  Future<List<DocumentRecord>> list(String token, String org, int offset, {String query = '', String media = '', bool archived = false, String sort = 'newest'}) async {
     reads++;
-    return List.of(records);
+    return records.where((r) => r.archived == archived && r.name.contains(query)).toList();
+  }
+
+  @override
+  Future<void> setArchived(String token, String org, String id, bool archived) async {
+    final i = records.indexWhere((r) => r.id == id);
+    final r = records[i];
+    records[i] = DocumentRecord(id: r.id, name: r.name, mediaType: r.mediaType,
+      size: r.size, createdAt: r.createdAt, archived: archived);
   }
 
   @override
@@ -72,6 +80,7 @@ void main() {
       final picker = FakePicker();
       await openDocuments(tester, repo, picker, 'owner', width);
       expect(find.text('No documents yet'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Upload file'));
       await tester.tap(find.widgetWithText(FilledButton, 'Upload file'));
       await tester.pumpAndSettle();
       expect(find.text('sample.pdf'), findsOneWidget);

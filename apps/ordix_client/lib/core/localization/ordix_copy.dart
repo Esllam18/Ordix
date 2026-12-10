@@ -1,6 +1,24 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  activeDocuments('Active files', 'الملفات الحالية'),
+  archivedDocuments('Archived', 'الأرشيف'),
+  searchDocuments('Search filenames', 'البحث باسم الملف'),
+  allFileTypes('All types', 'كل الأنواع'),
+  sortNewest('Newest first', 'الأحدث أولًا'),
+  sortOldest('Oldest first', 'الأقدم أولًا'),
+  sortName('By name', 'حسب الاسم'),
+  sortLargest('Largest first', 'الأكبر أولًا'),
+  searchAction('Search', 'بحث'),
+  noMatchingDocuments('No matching documents', 'لا توجد مستندات مطابقة'),
+  archiveDocument('Archive file', 'أرشفة الملف'),
+  restoreDocument('Restore file', 'استرجاع الملف'),
+  archiveHint('This does not delete the file. It can still be downloaded by authorized users.', 'لا يؤدي ذلك إلى حذف الملف، ويظل متاحًا للتحميل للمستخدمين المصرح لهم.'),
+  previewDocument('Preview image', 'معاينة الصورة'),
+  closePreview('Close', 'إغلاق'),
+  eventDocumentArchived('Document archived', 'تمت أرشفة مستند'),
+  eventDocumentRestored('Document restored', 'تم استرجاع مستند'),
+
   documents('Documents', 'المستندات'),
   documentsPath('WORKSPACE / DOCUMENTS', 'مساحة العمل / المستندات'),
   documentsHint('Private company files.', 'ملفات الشركة الخاصة.'),
