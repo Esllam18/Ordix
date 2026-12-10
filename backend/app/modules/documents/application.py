@@ -1,0 +1,25 @@
+from datetime import datetime, timezone
+from hashlib import sha256
+from uuid import uuid4
+
+from .domain import Document, DocumentsRepository, validate_file
+
+
+class DocumentService:
+    def __init__(self, repository: DocumentsRepository):
+        self.repository = repository
+
+    def authorize_upload(self, actor, org):
+        self.repository.authorize(actor, org, "documents.upload")
+
+    def list(self, actor, org, offset, limit):
+        return self.repository.list(actor, org, offset, limit)
+
+    def upload(self, actor, org, filename, data):
+        media = validate_file(filename, data)
+        doc = Document(str(uuid4()), filename, media, len(data),
+                       sha256(data).hexdigest(), actor, datetime.now(timezone.utc))
+        return self.repository.insert(actor, org, doc, data)
+
+    def download(self, actor, org, document_id):
+        return self.repository.download(actor, org, document_id)

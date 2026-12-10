@@ -19,7 +19,7 @@ class TeamInvalid(Exception):
 
 
 PERMISSIONS = {
-    "owner": frozenset({"team.read", "team.manage", "audit.read"}),
+    "owner": frozenset({"team.read", "team.manage", "audit.read", "documents.read", "documents.upload"}),
     "member": frozenset(),
 }
 
