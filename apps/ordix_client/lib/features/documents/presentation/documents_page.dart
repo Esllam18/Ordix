@@ -353,48 +353,7 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
     final colors = theme.colorScheme;
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < 700 || MediaQuery.textScalerOf(context).scale(14) > 20;
-      return ListView(padding: EdgeInsets.all(compact ? 16 : 32), children: [
-        SignalPageHeading(path: Copy.documentsPath.of(context), title: Copy.documents.of(context),
-          subtitle: widget.workspace.name),
-        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          FilledButton.icon(onPressed: busy || denied ? null : upload,
-            icon: const Icon(Icons.upload_file_outlined), label: Text(Copy.uploadDocument.of(context))),
-          OutlinedButton.icon(onPressed: busy || denied ? null : uploadBatch,
-            icon: const Icon(Icons.upload_outlined), label: Text(Copy.uploadMultiple.of(context))),
-          OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh),
-            label: Text(Copy.refreshList.of(context))),
-          OutlinedButton.icon(onPressed: busy || denied ? null : createFolder,
-            icon: const Icon(Icons.create_new_folder_outlined), label: Text(Copy.newFolder.of(context))),
-          Text(Copy.documentLimits.of(context), style: theme.textTheme.bodySmall),
-        ]),
-        if (batch.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: Text(Copy.batchProgress.of(context), style: theme.textTheme.titleMedium)),
-              if (!busy) IconButton(tooltip: Copy.closePreview.of(context), onPressed: () => setState(() => batch = []), icon: const Icon(Icons.close)),
-            ]),
-            Text('${batch.where((r) => r.status == BatchStatus.done).length} / ${batch.length}'),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: batch.where((r) => r.status != BatchStatus.pending && r.status != BatchStatus.uploading).length / batch.length),
-            for (final r in batch)
-              Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [
-                Expanded(child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                const SizedBox(width: 8),
-                Text((switch (r.status) {
-                  BatchStatus.pending => Copy.batchPending,
-                  BatchStatus.uploading => Copy.batchUploading,
-                  BatchStatus.done => Copy.batchDone,
-                  BatchStatus.failed => Copy.batchFailed,
-                  BatchStatus.uncertain => Copy.batchUncertain,
-                  BatchStatus.notAttempted => Copy.batchNotAttempted,
-                }).of(context), style: theme.textTheme.bodySmall),
-              ])),
-            if (batch.any((r) => r.status == BatchStatus.uncertain))
-              Text(Copy.batchVerify.of(context), style: theme.textTheme.bodySmall),
-          ])),
-        ],
-        const SizedBox(height: 16),
+      final filters = <Widget>[
         Wrap(spacing: 8, runSpacing: 8, children: [
           ChoiceChip(label: Text(Copy.activeDocuments.of(context)), selected: !archived,
             onSelected: busy ? null : (_) { archived = false; applyFilters(); }),
@@ -441,6 +400,62 @@ class _DocumentRegisterState extends ConsumerState<_DocumentRegister> {
           ]),
           OutlinedButton(onPressed: busy ? null : applyFilters, child: Text(Copy.searchAction.of(context))),
         ]),
+      ];
+      return ListView(key: const Key('document-register-scroll'), padding: EdgeInsets.all(compact ? 16 : 32), children: [
+        SignalPageHeading(path: Copy.documentsPath.of(context), title: Copy.documents.of(context),
+          subtitle: widget.workspace.name),
+        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          FilledButton.icon(onPressed: busy || denied ? null : upload,
+            icon: const Icon(Icons.upload_file_outlined), label: Text(Copy.uploadDocument.of(context))),
+          OutlinedButton.icon(onPressed: busy || denied ? null : uploadBatch,
+            icon: const Icon(Icons.upload_outlined), label: Text(Copy.uploadMultiple.of(context))),
+          OutlinedButton.icon(onPressed: busy ? null : load, icon: const Icon(Icons.refresh),
+            label: Text(Copy.refreshList.of(context))),
+          OutlinedButton.icon(onPressed: busy || denied ? null : createFolder,
+            icon: const Icon(Icons.create_new_folder_outlined), label: Text(Copy.newFolder.of(context))),
+          Text(Copy.documentLimits.of(context), style: theme.textTheme.bodySmall),
+        ]),
+        if (batch.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text(Copy.batchProgress.of(context), style: theme.textTheme.titleMedium)),
+              if (!busy) IconButton(tooltip: Copy.closePreview.of(context), onPressed: () => setState(() => batch = []), icon: const Icon(Icons.close)),
+            ]),
+            Text('${batch.where((r) => r.status == BatchStatus.done).length} / ${batch.length}'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: batch.where((r) => r.status != BatchStatus.pending && r.status != BatchStatus.uploading).length / batch.length),
+            for (final r in batch)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: [
+                Expanded(child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 8),
+                Text((switch (r.status) {
+                  BatchStatus.pending => Copy.batchPending,
+                  BatchStatus.uploading => Copy.batchUploading,
+                  BatchStatus.done => Copy.batchDone,
+                  BatchStatus.failed => Copy.batchFailed,
+                  BatchStatus.uncertain => Copy.batchUncertain,
+                  BatchStatus.notAttempted => Copy.batchNotAttempted,
+                }).of(context), style: theme.textTheme.bodySmall),
+              ])),
+            if (batch.any((r) => r.status == BatchStatus.uncertain))
+              Text(Copy.batchVerify.of(context), style: theme.textTheme.bodySmall),
+          ])),
+        ],
+        const SizedBox(height: 16),
+        if (compact)
+          ExpansionTile(
+            key: const PageStorageKey('document-filters'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            title: Text(Localizations.localeOf(context).languageCode == 'ar' ? 'البحث والفلاتر' : 'Search and filters'),
+            subtitle: query.isNotEmpty || media.isNotEmpty || archived || folder != null
+                ? Text(Localizations.localeOf(context).languageCode == 'ar' ? 'فلاتر مفعّلة' : 'Filters active')
+                : null,
+            children: filters,
+          )
+        else
+          ...filters,
         const SizedBox(height: 20),
         if (busy) ...[const LinearProgressIndicator(), const SizedBox(height: 16)],
         if (error != null) ...[

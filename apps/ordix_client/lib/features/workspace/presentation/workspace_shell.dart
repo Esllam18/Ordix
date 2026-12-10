@@ -75,7 +75,11 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
         child: Focus(autofocus: true, child: Scaffold(
         appBar: AppBar(
           backgroundColor: theme.colorScheme.surface,
-          title: const OrdixWordmark(),
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: OrdixWordmark(),
+          ),
           centerTitle: false,
           toolbarHeight: compact ? 56 : 64,
           titleSpacing: compact ? 12 : 20,

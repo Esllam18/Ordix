@@ -3,6 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:ordix_client/features/contracts/data/contracts_api.dart';
+import 'package:ordix_client/features/contracts/presentation/contracts_page.dart' show contractsApiProvider;
 import 'package:ordix_client/app/ordix_app.dart';
 import 'package:ordix_client/features/identity/domain/session.dart';
 import 'package:ordix_client/features/identity/presentation/session_controller.dart';
@@ -96,6 +100,13 @@ void main() {
         healthRepositoryProvider.overrideWithValue(FakeHealthRepository()),
         initialSessionProvider.overrideWithValue(const Session(token: 'test', displayName: 'Test', email: 'test@example.test')),
         selectedWorkspaceProvider.overrideWith((ref) => Workspace(id: 'org', name: 'Synthetic', role: role)),
+        // The initial owner overview is unrelated to this document test.
+        // Simulate an unavailable commercial API without actual HTTP calls.
+        contractsApiProvider.overrideWith((ref) {
+          final client = MockClient((_) async => http.Response('{}', 503));
+          ref.onDispose(client.close);
+          return ContractsApi(client, Uri.parse('https://example.test'));
+        }),
         documentsRepositoryProvider.overrideWithValue(repo),
         documentPickerProvider.overrideWithValue(picker),
       ],
@@ -111,10 +122,16 @@ void main() {
       final repo = FakeDocuments();
       final picker = FakePicker();
       await openDocuments(tester, repo, picker, 'owner', width);
+      expect(repo.reads, greaterThan(0));
+      final scrollable = find.descendant(of: find.byKey(const Key('document-register-scroll')), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('No documents yet'), 120, scrollable: scrollable);
       expect(find.text('No documents yet'), findsOneWidget);
+      await tester.scrollUntilVisible(find.widgetWithText(FilledButton, 'Upload file'), -120, scrollable: scrollable);
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Upload file'));
       await tester.tap(find.widgetWithText(FilledButton, 'Upload file'));
       await tester.pumpAndSettle();
+      expect(repo.records.single.name, 'sample.pdf');
+      await tester.scrollUntilVisible(find.text('sample.pdf'), 120, scrollable: scrollable);
       expect(find.text('sample.pdf'), findsOneWidget);
       final download = find.byTooltip('Download file');
       await tester.ensureVisible(download);

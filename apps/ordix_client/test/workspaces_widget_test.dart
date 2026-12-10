@@ -71,6 +71,8 @@ void main() {
       child: const OrdixApp(),
     ));
     await tester.pumpAndSettle();
+    // Check the initial compact shell as well as the empty workspace page.
+    expect(tester.takeException(), isNull, reason: 'Initial 360px workspace shell');
     await tester.tap(find.byKey(const Key('open-workspaces')));
     await tester.pumpAndSettle();
     expect(find.text('No workspaces yet'), findsOneWidget);
