@@ -5,7 +5,7 @@ from app.core.database import get_engine
 from app.modules.identity.router import current_user
 from app.modules.identity.domain import User
 from app.modules.organizations.team_domain import TeamDenied, TeamMissing, TeamConflict
-from .domain import ScopeInput, ContractInput
+from .domain import ScopeInput, ContractInput, AdjustmentInput
 from .repository import ContractRepository
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["contracts"])
@@ -57,3 +57,15 @@ def contracts(organization_id: UUID, response: Response, q: str = Query("", max_
 @router.post("/contracts", status_code=201)
 def create_contract(organization_id: UUID, body: ContractInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
     return run(response, lambda: repo.create_contract(user.id, str(organization_id), body))
+
+
+@router.get("/contracts/{contract_id}")
+def detail(organization_id: UUID, contract_id: UUID, response: Response,
+           user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.detail(user.id,str(organization_id),str(contract_id)))
+
+
+@router.post("/contracts/{contract_id}/adjustments", status_code=201)
+def adjustment(organization_id: UUID, contract_id: UUID, body: AdjustmentInput, response: Response,
+               user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.add_adjustment(user.id,str(organization_id),str(contract_id),body))
