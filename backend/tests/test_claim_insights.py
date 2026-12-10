@@ -50,3 +50,13 @@ def test_approved_counted_once_and_unknown_basis():
     row=dict(status="approved",currency="EGP",net_value=Decimal("10"),gross_value=Decimal("11"))
     assert claim_balance(po(),[row])["remaining_value"]=="990"
     assert claim_balance(po(amount_basis="unknown"),[row])["remaining_value"] is None
+
+
+def test_execution_draft_without_final_number_date_or_value():
+    b=ClaimInput(work_order_id=OID)
+    result=review_claim(po(),[],b,TODAY)
+    assert result["before"]["remaining_value"]=="1000"
+    assert result["after"]["remaining_value"] is None
+    assert "claim_identity_incomplete" in {a["code"] for a in result["alerts"]}
+    with pytest.raises(ValidationError):
+        ClaimInput(work_order_id=OID,status="issued")

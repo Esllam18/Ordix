@@ -25,6 +25,8 @@ def transition(row, action, selected, has_evidence, now):
     if action=="initialize":
         if current or selected not in BY_ID or (selected!="under-execution" and not has_evidence):
             raise ValueError("Invalid initialization")
+        if selected in ("stores-purchases","finance") and row["status"] not in ("issued","approved"):
+            raise ValueError("Issued financial record required")
         return {"workflow_version":VERSION,"stage_id":selected,"stage_entered_at":now}
     if row.get("workflow_version")!=VERSION or current not in BY_ID or row.get("workflow_completed_at"):
         raise ValueError("Tracking unavailable or complete")

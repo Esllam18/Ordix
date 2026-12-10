@@ -26,6 +26,10 @@ class ClaimRepository(WorkOrderRepository):
         report=review_claim(order,claims,body,self._today())
         report["duplicate"]=bool(body.number and c.execute(text("SELECT 1 FROM claims WHERE organization_id=:org AND work_order_id=:id AND number_key=:key AND (CAST(:exclude AS VARCHAR) IS NULL OR id<>:exclude)"),{"org":org,"id":oid,"key":number_key(body.number),"exclude":exclude_id}).scalar_one_or_none())
         version=self._document_version(c,org,body.document_id) if body.document_id else None
+        if exclude_id and body.document_id:
+            existing=self._get_claim(c,org,exclude_id)
+            if existing['document_id']==str(body.document_id):
+                version=existing['document_version']
         report["can_issue"]=order["status"] in ("issued","completed") and body.claim_date is not None and body.claim_date<=self._today() and body.number is not None and body.gross_value is not None
         report["review_token"]=sha256(json.dumps({"org":org,"body":body.model_dump(mode="json",exclude={"review_token","review_reason"}),"report":report,"po_revision":order["revision"],"document_version":version,"exclude_id":exclude_id},sort_keys=True).encode()).hexdigest()
         return order,version,report

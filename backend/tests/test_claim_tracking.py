@@ -40,3 +40,8 @@ def test_untracked_and_overdue():
     assert transition(row(None,workflow_version=None),"initialize","technical-review",True,NOW)["stage_id"]=="technical-review"
     with pytest.raises(ValueError):
         transition(row(None,workflow_version=None),"initialize","technical-review",False,NOW)
+
+
+def test_initialization_cannot_mark_draft_as_approved_phase():
+    with pytest.raises(ValueError):
+        transition(row(None,workflow_version=None),"initialize","finance",True,NOW)

@@ -1361,8 +1361,8 @@ class ClaimsPage extends ConsumerWidget{
 
 String _claimStatus(BuildContext c,Object? status)=>tr(c,const {'draft':'Draft','issued':'Issued','approved':'Approved','cancelled':'Cancelled'}[status]??'Unknown',const {'draft':'مسودة','issued':'صادر','approved':'معتمد','cancelled':'ملغى'}[status]??'غير محدد');
 String _claimAlert(BuildContext c,String code){
-  const en={'po_not_issued':'Parent order not issued','future_claim_date':'Future claim date','claim_document_missing':'Claim document missing','tax_split_missing':'Tax split missing','period_before_po':'Work period starts before order','period_after_po':'Work period ends after order','claim_incomparable':'Amounts cannot be compared','claim_overrun':'Work-order value exceeded','claim_near_limit':'At least 90% of order value','claim_early_warning':'At least 80% of order value'};
-  const ar={'po_not_issued':'أمر التكليف غير صادر','future_claim_date':'تاريخ المستخلص في المستقبل','claim_document_missing':'مستند المستخلص غير مربوط','tax_split_missing':'تفصيل الضريبة غير مسجل','period_before_po':'فترة الأعمال تبدأ قبل التكليف','period_after_po':'فترة الأعمال تنتهي بعد التكليف','claim_incomparable':'لا يمكن مقارنة القيم المالية','claim_overrun':'تجاوز قيمة أمر التكليف','claim_near_limit':'استهلاك 90% أو أكثر من قيمة التكليف','claim_early_warning':'استهلاك 80% أو أكثر من قيمة التكليف'};
+  const en={'po_not_issued':'Parent order not issued','future_claim_date':'Future claim date','claim_document_missing':'Claim document missing','tax_split_missing':'Tax split missing','period_before_po':'Work period starts before order','period_after_po':'Work period ends after order','claim_incomparable':'Amounts cannot be compared','claim_overrun':'Work-order value exceeded','claim_near_limit':'At least 90% of order value','claim_early_warning':'At least 80% of order value','claim_identity_incomplete':'Claim number, date or value not yet recorded'};
+  const ar={'po_not_issued':'أمر التكليف غير صادر','future_claim_date':'تاريخ المستخلص في المستقبل','claim_document_missing':'مستند المستخلص غير مربوط','tax_split_missing':'تفصيل الضريبة غير مسجل','period_before_po':'فترة الأعمال تبدأ قبل التكليف','period_after_po':'فترة الأعمال تنتهي بعد التكليف','claim_incomparable':'لا يمكن مقارنة القيم المالية','claim_overrun':'تجاوز قيمة أمر التكليف','claim_near_limit':'استهلاك 90% أو أكثر من قيمة التكليف','claim_early_warning':'استهلاك 80% أو أكثر من قيمة التكليف','claim_identity_incomplete':'الرقم أو التاريخ أو القيمة لم تُحدد بعد'};
   return tr(c,en[code]??'Review required',ar[code]??'يحتاج مراجعة');
 }
 
@@ -1717,7 +1717,7 @@ class _ClaimTrackingDetailState extends State<_ClaimTrackingDetail>{
             Text(tr(c,'Target: ','المدة المستهدفة: ')+(stage['sla_days']?.toString()??tr(c,'Not set','غير محددة'))),
             if(track['overdue']==true)Text(tr(c,'Overdue: ${track['delay_days']} days','متأخر: ${track['delay_days']} يوم'),style:TextStyle(color:theme.colorScheme.error)),
             Text(tr(c,'Evidence required: ','المستندات المطلوبة: ')+(stage['required_documents_ar'] as List).join('، ')),
-            Text(tr(c,'Required data: ','البيانات المطلوبة: ')+(stage['legacy_required_fields'] as List).join('، ')),
+            Text(tr(c,'Required data: ','البيانات المطلوبة: ')+(stage['legacy_required_fields'] as List).map((x)=>const {'contract_number':'رقم العقد','governorate':'المحافظة','village':'منطقة التنفيذ','amount':'القيمة قبل الضريبة','assigned_user_id':'المسؤول','next_follow_up':'موعد المتابعة','required_action':'الإجراء المطلوب','internal_invoice_number':'رقم المستخلص','assignment_order_number':'رقم التكليف'}[x]??x.toString()).join('، ')),
           ],
           if(track['completed']==true)Text(tr(c,'Workflow completed — not payment confirmation','المسار مكتمل — لا يعني تأكيد الصرف')),
           if(!locked)Wrap(spacing:8,runSpacing:6,children:[
@@ -1767,7 +1767,7 @@ class _ClaimActionFormState extends State<_ClaimActionForm>{
       // Existing member selection uses organization team endpoint; don't guess IDs.
       if(widget.kind=='tracking'){
         final result=<Map<String,dynamic>>[];
-        for(var offset=0;;offset+=100){final page=await widget.api.list(widget.token,widget.org,'team/members',query:{'offset':'$offset','limit':'100'});result.addAll(page);if(page.length<100)break;}
+        for(var offset=0;;offset+=100){final page=await widget.api.list(widget.token,widget.org,'members',query:{'offset':'$offset','limit':'100'});result.addAll(page);if(page.length<100)break;}
         if(mounted)setState(()=>members=result.where((m)=>m['active']==true).toList());
       }
     }catch(_){if(mounted)setState(()=>failed=true);}
