@@ -1867,6 +1867,7 @@ class _BoqPreviewState extends State<_BoqPreview>{
             const SizedBox(height:6),
             Wrap(spacing:14,runSpacing:6,children:[Text('${tr(c,'Unit','الوحدة')}: ${r['unit']??'—'}'),Text('${tr(c,'Quantity','الكمية')}: ${_displayMoney(r['quantity'])}'),Text('${tr(c,'Rate','السعر')}: ${_displayMoney(r['rate'])}'),Text('${tr(c,'Source total','إجمالي الملف')}: ${_displayMoney(r['source_total'])}')]),
             if((r['issues'] as List).isNotEmpty)Text((r['issues'] as List).map(issue).join(' · '),style:TextStyle(color:theme.colorScheme.tertiary,fontSize:12)),
+            if((r['raw_invalid'] as Map?)?.isNotEmpty??false)Text(tr(c,'Source values needing review: ','قيم الملف التي تحتاج مراجعة: ')+(r['raw_invalid'] as Map).entries.map((e)=>'${const {'quantity':'الكمية','rate':'السعر','total':'الإجمالي'}[e.key]??e.key}: ${e.value}').join(' · ')),
           ]))),
         ],
       ])),

@@ -165,18 +165,19 @@ def preview(data, sheet=None, first=1, last=30, columns=None):
                                     issues.append("code_not_text")
                                 if mapped["code"] and mapped["code"]["cached_formula"]:
                                     issues.append("code_cached_formula")
-                                if qty is None:
+                                if qty is None and "quantity_invalid" not in issues:
                                     issues.append("quantity_missing")
-                                if rate is None:
+                                if rate is None and "rate_invalid" not in issues:
                                     issues.append("rate_missing")
-                                candidate=bool(code and txt("unit") and txt("description"))
+                                candidate=bool(code and txt("unit") and txt("description") and (qty is not None or rate is not None))
                                 if candidate and qty is not None and rate is not None and total is not None and Decimal(qty)*Decimal(rate)!=Decimal(total):
                                     issues.append("total_difference")
                                 description=txt("description")
                                 result["rows"].append({"row":idx,"code":code,"description":description[:2000] if description else description,
                                     "description_truncated":bool(description and len(description)>2000),
                                     "unit":txt("unit"),"quantity":qty,"rate":rate,"source_total":total,
-                                    "candidate":candidate,"issues":issues})
+                                    "candidate":candidate,"issues":issues,
+                                    "raw_invalid":{k:(txt(k) or "")[:128] for k in ("quantity","rate","total") if k+"_invalid" in issues}})
                         if len(stack)>1:
                             stack[-2].remove(el)
                         el.clear()

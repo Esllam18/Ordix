@@ -20,7 +20,7 @@ def test_fractional_limit_no_rounding():
 
 def test_unknown_is_not_zero():
     assert analyze_item(None,D(25),D(0),D(19),D(1))["cumulative_excess"] is None
-    assert analyze_item(D(0),D(25),D(0),D(19),D(1))["cumulative_excess"]=="19"
+    assert D(analyze_item(D(0),D(25),D(0),D(19),D(1))["cumulative_excess"])==D(19)
     assert analyze_item(D(100),None,D(0),D(200),D(1))["cumulative_excess"] is None
     assert analyze_item(D(100),D(25),None,D(200),D(1))["cumulative_excess"] is None
     with pytest.raises(ValueError):
