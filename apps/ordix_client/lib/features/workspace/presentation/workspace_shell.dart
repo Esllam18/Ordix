@@ -40,7 +40,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
       return Scaffold(
         appBar: AppBar(
           backgroundColor: theme.colorScheme.surface,
-          title: const Text('ordix.', textDirection: TextDirection.ltr, style: TextStyle(fontWeight: FontWeight.w800)),
+          title: const OrdixWordmark(),
           centerTitle: false,
           actions: [
             IconButton(

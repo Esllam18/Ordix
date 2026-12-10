@@ -52,7 +52,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ordix.', textDirection: TextDirection.ltr),
+        title: const OrdixWordmark(),
         actions: [
           TextButton(
             onPressed: prefs.saving ? null : () => ref.read(preferencesProvider.notifier).update(
@@ -70,21 +70,44 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SignalPageHeading(
-                      path: 'ORDIX / ACCESS',
-                      title: Copy.signIn.of(context),
-                      subtitle: Copy.loginHint.of(context),
-                    ),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 960 && constraints.maxHeight >= 560;
+          return Row(children: [
+            if (wide) const Expanded(flex: 5, child: _AccessBrandPanel()),
+            Expanded(
+              flex: 6,
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Form(
+                      key: form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (!wide) ...[
+                            const Align(alignment: AlignmentDirectional.centerStart, child: OrdixMark(size: 48)),
+                            const SizedBox(height: 12),
+                          ],
+                          SignalPageHeading(
+                            path: Copy.accessLabel.of(context),
+                            title: Copy.signIn.of(context),
+                            subtitle: Copy.loginHint.of(context),
+                          ),
+                          if (googleBrowserSupported) ...[
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                              ),
+                              onPressed: state.busy ? null : beginGoogleLogin,
+                              child: Text(Copy.googleSignIn.of(context)),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(Copy.orUseEmail.of(context), style: theme.textTheme.bodySmall),
+                            const SizedBox(height: 12),
+                          ],
                     TextFormField(
                       key: const Key('login-email'),
                       controller: email,
@@ -117,16 +140,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 24),
                     FilledButton(
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                       onPressed: state.busy ? null : submit,
                       child: Text((state.busy ? Copy.signingIn : Copy.signIn).of(context)),
                     ),
-                    if (googleBrowserSupported) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: state.busy ? null : beginGoogleLogin,
-                        child: Text(Copy.googleSignIn.of(context)),
-                      ),
-                    ],
                     if (state.error != null) ...[
                       const SizedBox(height: 16),
                       SignalStatus(
@@ -141,13 +158,59 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       ),
                     ],
                     if (prefs.failed) Text(Copy.saveFailed.of(context)),
-                  ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          ]);
+        }),
       ),
+    );
+  }
+}
+
+class _AccessBrandPanel extends StatelessWidget {
+  const _AccessBrandPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF181C1A);
+    const paper = Color(0xFFEDF0E6);
+    const muted = Color(0xFFAEB7AA);
+    const signal = Color(0xFFD0E87A);
+    return ColoredBox(
+      color: ink,
+      child: LayoutBuilder(builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(40),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (constraints.maxHeight - 80).clamp(0.0, double.infinity).toDouble()),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const OrdixMark(size: 76, inverse: true),
+                const SizedBox(height: 28),
+                Text(Copy.workspaceLabel.of(context), style: const TextStyle(
+                  color: signal, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.4)),
+                const SizedBox(height: 12),
+                Text(Copy.brandHeadline.of(context), style: const TextStyle(
+                  color: paper, fontSize: 46, fontWeight: FontWeight.w800, height: 1.12)),
+                const SizedBox(height: 16),
+                Text(Copy.brandDescription.of(context), style: const TextStyle(
+                  color: muted, fontSize: 16, height: 1.5)),
+                const SizedBox(height: 32),
+                const SizedBox(width: double.infinity, height: 160, child: SignalBlueprint()),
+                const SizedBox(height: 24),
+                Text(Copy.brandTagline.of(context), style: const TextStyle(color: muted, fontSize: 13)),
+              ],
+            ),
+          ),
+        );
+      }),
     );
   }
 }

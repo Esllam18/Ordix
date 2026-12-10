@@ -1,6 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  brandHeadline('Work, in order.', 'عملك، بكل نظام.'),
+  brandTagline('Order in every detail.', 'النظام في كل التفاصيل.'),
+  brandDescription('One workspace for your business, built around clarity.', 'مساحة واحدة لأعمالك، مبنية على الوضوح.'),
+  accessLabel('ACCOUNT ACCESS', 'الدخول إلى الحساب'),
+  orUseEmail('or use your email', 'أو استخدم بريدك الإلكتروني'),
+  workspaceLabel('YOUR WORKSPACE', 'مساحة عملك'),
+
   googleSignIn('Continue with Google', 'المتابعة باستخدام Google'),
   googleFailed('Google sign-in could not be completed. Try again.', 'تعذر تسجيل الدخول بجوجل. حاول مرة أخرى.'),
   googleUnconfigured('Google sign-in is not configured yet.', 'لم يتم إعداد تسجيل الدخول بجوجل بعد.'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'src/signal_status.dart';
 
+export 'src/ordix_brand.dart';
 export 'src/signal_panel.dart';
 export 'src/signal_status.dart';
 export 'src/signal_register.dart';

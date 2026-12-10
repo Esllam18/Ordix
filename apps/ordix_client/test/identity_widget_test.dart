@@ -39,12 +39,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('API connected'), findsNothing);
+    expect(find.text('ordix.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('login-email')), 'test@example.test');
     await tester.enterText(find.byKey(const Key('login-password')), 'wrong');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Invalid email or password.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('login-password')));
     await tester.enterText(find.byKey(const Key('login-password')), 'synthetic-password');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('API connected'), findsOneWidget);

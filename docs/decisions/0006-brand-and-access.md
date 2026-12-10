@@ -1,0 +1,2 @@
+# ADR 0006 — ORDIX brand and access
+Keep the chosen SIGNAL palette and approved 64-unit mark. Shared vector painter and SVG favicon use matching geometry. Keep Latin wordmark LTR. Wide access has a dark architectural brand panel; narrow access uses a single scrollable form. Google remains local-web only until provider configuration and end-to-end validation; password login retained. No business data, company access, or privileges inferred from Google identity. Native icon exports, fonts, native platform Google flows and actual runtime verification must be checked separately.
