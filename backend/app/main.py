@@ -7,12 +7,13 @@ from app.modules.system.router import router
 from app.modules.identity.router import router as identity_router
 from app.modules.identity.google_router import router as google_router
 from app.modules.organizations.router import router as organizations_router
+from app.modules.organizations.team_router import router as team_router
 
 app = FastAPI(title="Ordix API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:7357", "http://127.0.0.1:7357"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
     allow_credentials=True,
     allow_headers=["Accept", "Authorization", "Content-Type"],
 )
@@ -21,6 +22,7 @@ app.include_router(router, prefix="/api/v1")
 app.include_router(identity_router, prefix="/api/v1")
 app.include_router(google_router, prefix="/api/v1")
 app.include_router(organizations_router, prefix="/api/v1")
+app.include_router(team_router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)
