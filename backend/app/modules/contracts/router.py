@@ -350,3 +350,15 @@ def command_center_overview(organization_id: UUID,response: Response,
     offset: int=Query(0,ge=0,le=1000000),limit: int=Query(40,ge=1,le=100),
     user: User=Depends(current_user),repo: CommandCenterRepository=Depends(command_center_repository)):
     return run(response,lambda:repo.overview(user.id,str(organization_id),severity,entity,offset,limit))
+
+
+from .predictive_repository import PredictiveRepository
+
+
+def predictive_repository():
+    return PredictiveRepository(get_engine())
+
+
+@router.get("/predictive-insights")
+def predictive_insights(organization_id: UUID,response: Response,user: User=Depends(current_user),repo: PredictiveRepository=Depends(predictive_repository)):
+    return run(response,lambda:repo.scenarios(user.id,str(organization_id)))
