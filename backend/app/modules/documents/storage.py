@@ -22,10 +22,9 @@ class LocalStorage:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            # UUIDs are fresh per upload. Never overwrite a known object.
-            if path.exists():
-                raise FileExistsError(path.name)
-            os.replace(temp, path)
+            # Atomic no-overwrite publication on local NTFS/POSIX filesystems.
+            # Fail closed on filesystems without hard-link support.
+            os.link(temp, path)
         finally:
             temp.unlink(missing_ok=True)
 

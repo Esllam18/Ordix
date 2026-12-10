@@ -33,3 +33,6 @@ Migration 0006, private local UUID storage, owner-only upload/list/download, con
 
 ## Batch and formats checkpoint
 Sequential independent batch uploads (up to 20), per-file status including uncertain outcomes, DOCX/XLSX structural validation, and first-page PDF raster preview implemented. Local runtime still needs full verification. No Office rendering, byte-level progress, automatic retry, cloud storage or malware scanning. Next: private R2 adapter and verified backup/recovery, only after local smoke gate.
+
+## Storage checkpoint
+Migration 0009 and per-version local/R2 provider routing, private conditional writes, operator snapshot backup, checksum verification, scratch database restore drill and report-only reconciliation implemented. Live R2 credentials are not required for local work and have not been provisioned. Backup is unencrypted local-only; off-device encrypted retention, production restore and isolated preview/scanning remain pending. Tests are committed; local PostgreSQL and live R2 validation pending. Next gate: run accumulated local checks and redesign workspace navigation, typography, layouts, controls and account flows before owner discovery for Scope & Contracts. Do not implement guessed financial rules.

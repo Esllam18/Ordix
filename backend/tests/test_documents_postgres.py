@@ -11,6 +11,7 @@ from app.modules.documents.application import DocumentService
 from app.modules.documents.domain import DocumentDenied, DocumentMissing, DocumentInvalid
 from app.modules.documents.repository import SqlDocumentsRepository
 from app.modules.documents.storage import LocalStorage
+from app.modules.documents.storage_config import StorageRouter
 from app.modules.documents.library import LibraryRepository
 
 pytestmark = pytest.mark.skipif(os.environ.get("ORDIX_TEST_POSTGRES") != "1",
@@ -104,6 +105,21 @@ def test_real_document_repository(tmp_path):
         with pytest.raises(OSError):
             LibraryRepository(engine, BrokenStorage(tmp_path)).add_version("owner", org, doc.id, "failed.pdf", b"%PDF-1.7 failed")
         assert [v["number"] for v in library.versions("owner", org, doc.id)] == [2, 1]
+        remote_sim = LocalStorage(tmp_path / "simulated_remote")
+        mixed = StorageRouter({"local": store, "r2:test": remote_sim}, "r2:test")
+        mixed_library = LibraryRepository(engine, mixed)
+        assert mixed_library.add_version("owner", org, doc.id, "remote.pdf", b"%PDF-1.7 remote") == 3
+        assert mixed_library.version_content("owner", org, doc.id, 1)[1] == b"%PDF-1.7"
+        assert mixed_library.version_content("owner", org, doc.id, 3)[1] == b"%PDF-1.7 remote"
+        assert mixed_library.download("owner", org, doc.id)[1] == b"%PDF-1.7 remote"
+        with pytest.raises(OSError):
+            svc.download("owner", org, doc.id)
+        # Changing the write preference must not change previous read routing.
+        local_writes = LibraryRepository(engine, StorageRouter(mixed.stores, "local"))
+        assert local_writes.download("owner", org, doc.id)[1] == b"%PDF-1.7 remote"
+        assert local_writes.add_version("owner", org, doc.id, "local.pdf", b"%PDF-1.7 local") == 4
+        assert local_writes.version_content("owner", org, doc.id, 3)[1] == b"%PDF-1.7 remote"
+        assert svc.download("owner", org, doc.id)[1] == b"%PDF-1.7 local"
         svc.set_archived("owner", org, doc.id, True)
         with pytest.raises(DocumentInvalid):
             library.add_version("owner", org, doc.id, "archived.pdf", b"%PDF-1.7 archived")

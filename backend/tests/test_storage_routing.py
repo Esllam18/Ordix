@@ -32,3 +32,18 @@ def test_r2_uses_private_immutable_keys():
     assert body.closed
     with pytest.raises(ValueError):
         storage.key("../bad", obj)
+
+def test_r2_rejects_oversized_and_short_reads():
+    client = Mock()
+    storage = R2Storage(client, "private-bucket")
+    org, obj = str(uuid4()), str(uuid4())
+    body = BytesIO(b"file")
+    client.get_object.return_value = {"Body": body, "ContentLength": 5}
+    with pytest.raises(OSError):
+        storage.read(org, obj)
+    assert body.closed
+    body = BytesIO(b"x")
+    client.get_object.return_value = {"Body": body, "ContentLength": 10 * 1024 * 1024 + 1}
+    with pytest.raises(OSError):
+        storage.read(org, obj)
+    assert body.closed
