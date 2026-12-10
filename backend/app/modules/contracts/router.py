@@ -301,3 +301,36 @@ def certify_boq_catalog(organization_id: UUID,order_id: UUID,body: CatalogReview
 @router.get("/contracts/{contract_id}/quantity-allocation")
 def contract_quantity_allocation(organization_id: UUID,contract_id: UUID,response: Response,user: User=Depends(current_user),repo: BoqLedgerRepository=Depends(boq_ledger_repository)):
     return run(response,lambda:repo.contract_quantity_allocation(user.id,str(organization_id),str(contract_id)))
+
+
+from .allowance_domain import AllowanceRule, AllowanceReview
+from .allowance_repository import AllowanceRepository
+
+
+def allowance_repository():
+    return AllowanceRepository(get_engine())
+
+
+@router.get("/allowance-rules/{kind}/{record_id}")
+def allowance_rules(organization_id: UUID,kind: Literal["contract","work-order"],record_id: UUID,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
+    return run(response,lambda:repo.rules(user.id,str(organization_id),kind,str(record_id)))
+
+
+@router.post("/allowance-rules/{kind}/{record_id}",status_code=201)
+def add_allowance_rule(organization_id: UUID,kind: Literal["contract","work-order"],record_id: UUID,body: AllowanceRule,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
+    return run(response,lambda:repo.add_rule(user.id,str(organization_id),kind,str(record_id),body))
+
+
+@router.get("/claims/{claim_id}/allowances")
+def claim_allowances(organization_id: UUID,claim_id: UUID,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
+    return run(response,lambda:repo.claim_review(user.id,str(organization_id),str(claim_id)))
+
+
+@router.post("/claims/{claim_id}/allowances/preview")
+def preview_allowances(organization_id: UUID,claim_id: UUID,body: AllowanceReview,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
+    return run(response,lambda:repo.preview_allowance(user.id,str(organization_id),str(claim_id),body))
+
+
+@router.post("/claims/{claim_id}/allowances")
+def save_allowances(organization_id: UUID,claim_id: UUID,body: AllowanceReview,response: Response,user: User=Depends(current_user),repo: AllowanceRepository=Depends(allowance_repository)):
+    return run(response,lambda:repo.save_allowance(user.id,str(organization_id),str(claim_id),body))
