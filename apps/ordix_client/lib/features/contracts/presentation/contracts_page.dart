@@ -744,7 +744,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
   bool busy=true,failed=false;
   String severity='all',entity='all';
   int offset=0;
-  static const pageSize=40;
+  static const pageSize=10;
+  String dashboardSection='actions';
   ContractsApi get api=>ref.read(contractsApiProvider);
   String get token=>widget.session.token;
   String get org=>widget.workspace.id;
@@ -819,8 +820,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
   Widget metricCard(BuildContext c,String label,Object? value,IconData icon,{bool high=false}){
     final theme=Theme.of(c);
     return SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Icon(icon,color:high?theme.colorScheme.error:theme.colorScheme.primary),
-      const SizedBox(height:8),Text(value?.toString()??'—',style:theme.textTheme.headlineMedium?.copyWith(color:high?theme.colorScheme.error:theme.colorScheme.primary)),
+      Row(children:[Expanded(child:Text(value?.toString()??'—',style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700,color:high?theme.colorScheme.error:theme.colorScheme.primary))),Icon(icon,size:20,color:high?theme.colorScheme.error:theme.colorScheme.primary)]),
+      const SizedBox(height:8),
       Text(label,style:theme.textTheme.labelMedium),
     ]));
   }
@@ -849,7 +850,7 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
     final claimGroups=(d?['claim_metrics']?['groups'] as List?)??[];
     final poGroups=(portfolio['po_metrics']?['groups'] as List?)??[];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      SignalPageHeading(path:tr(c,'WORKSPACE / COMMAND CENTER','مساحة العمل / مركز القيادة'),title:tr(c,'Your next decision','قرارك القادم'),subtitle:widget.workspace.name),
+      SignalPageHeading(path:tr(c,'WORKSPACE / COMMAND CENTER','مساحة العمل / مركز القيادة'),title:tr(c,'Command center','مركز القيادة'),subtitle:widget.workspace.name),
       Wrap(spacing:8,runSpacing:8,children:[
         for(final entry in [(7,Icons.assignment_outlined,tr(c,'Contracts','العقود')),(8,Icons.playlist_add_check,tr(c,'Work orders','أوامر التكليف')),(9,Icons.receipt_long_outlined,tr(c,'Claims','المستخلصات')),(6,Icons.account_tree_outlined,tr(c,'Scopes','النطاقات'))])
           OutlinedButton.icon(onPressed:()=>widget.onNavigate(entry.$1),icon:Icon(entry.$2),label:Text(entry.$3)),
@@ -860,7 +861,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
       if(failed)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Could not load command center. No current totals are available.','تعذر تحميل مركز القيادة. لا توجد إجماليات حالية متاحة.')),TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة')))])),
       if(d!=null)...[
         LayoutBuilder(builder:(c,constraints){
-          final n=constraints.maxWidth>=900?4:constraints.maxWidth>=540?2:1;
+          final largeText=MediaQuery.textScalerOf(c).scale(14)>20;
+          final n=constraints.maxWidth>=900&&!largeText?4:constraints.maxWidth>=300&&!largeText?2:1;
           final width=(constraints.maxWidth-12*(n-1))/n;
           return Wrap(spacing:12,runSpacing:12,children:[
             SizedBox(width:width,child:metricCard(c,tr(c,'High priority alerts','تنبيهات عالية الأولوية'),counts['high']??0,Icons.error_outline,high:(counts['high']??0)>0)),
@@ -869,12 +871,27 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
             SizedBox(width:width,child:metricCard(c,tr(c,'Follow-up due','متابعة مستحقة'),pipeline['follow_up_due'],Icons.event_available)),
           ]);
         }),
+        const SizedBox(height:12),
+        Text(tr(c,"Contracts: ${d['contract_count']} · Work orders: ${d['work_order_count']} · Claims: ${d['claim_count']}","العقود: ${d['contract_count']} · التكليفات: ${d['work_order_count']} · المستخلصات: ${d['claim_count']}")),
+        const SizedBox(height:16),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge),
+          Text(tr(c,'Conditional financial and quantity exhaustion scenarios, and current approval bottlenecks.','سيناريوهات استنفاد القيم والكميات، ومراحل الاعتماد المتكدسة حاليًا.')),
+          Text(tr(c,'Requires three complete months of positive recorded consumption. No forecast without sufficient data.','يتطلب استهلاكًا مسجلًا في ثلاثة شهور كاملة متتالية. لا توقع بلا بيانات كافية.'),style:theme.textTheme.bodySmall),
+          FilledButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_PredictiveDialog(api:api,token:token,org:org));if(current)await load();},icon:const Icon(Icons.insights_outlined),label:Text(tr(c,'Explore risks','تحليل المخاطر المستقبلية'))),
+        ])),
+        const SizedBox(height:20),
+        Wrap(spacing:8,runSpacing:8,children:[
+          for(final tab in [('actions',tr(c,'Action priorities','أولويات التدخل'),Icons.fact_check_outlined),('workflow',tr(c,'Claim workflow','مسار المستخلصات'),Icons.route_outlined),('financial',tr(c,'Financial position','الموقف المالي'),Icons.account_balance_wallet_outlined)])
+            ChoiceChip(key:ValueKey('dashboard-${tab.$1}'),avatar:Icon(tab.$3,size:18),label:Text(tab.$2),selected:dashboardSection==tab.$1,onSelected:(_)=>setState(()=>dashboardSection=tab.$1)),
+        ]),
+        if(dashboardSection=='actions')...[
         const SizedBox(height:20),
         Text(tr(c,'Act next','أولويات التدخل'),style:theme.textTheme.titleLarge),
         Text(tr(c,'${d['alert_count']} alerts across ${d['affected_records']} records. One record may need several actions.','${d['alert_count']} تنبيهًا على ${d['affected_records']} سجل. السجل الواحد قد يحتاج أكثر من إجراء.'),style:theme.textTheme.bodySmall),
         Wrap(spacing:12,runSpacing:8,children:[
-          SizedBox(width:210,child:DropdownButtonFormField<String>(initialValue:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
-          SizedBox(width:210,child:DropdownButtonFormField<String>(initialValue:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
+          SizedBox(width:210,child:DropdownButtonFormField<String>(isExpanded:true,initialValue:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
+          SizedBox(width:210,child:DropdownButtonFormField<String>(isExpanded:true,initialValue:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
         ]),
         if(alerts.isEmpty)SignalPanel(child:Text(tr(c,'No matching alerts in the available checks.','لا توجد تنبيهات مطابقة في الفحوص المتاحة.'))),
         for(final a in alerts)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Card(elevation:0,margin:EdgeInsets.zero,child:ListTile(
@@ -889,6 +906,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
           TextButton(onPressed:busy||offset+alerts.length>=(d['filtered_count'] as int)?null:(){offset+=pageSize;load();},child:Text(tr(c,'Next','التالي'))),
           Text(tr(c,"${offset+1}–${offset+alerts.length} / ${d['filtered_count']}","${offset+1}–${offset+alerts.length} / ${d['filtered_count']}")),
         ]),
+        ],
+        if(dashboardSection=='workflow')...[
         const SizedBox(height:20),
         Text(tr(c,'Claim workflow','مسار المستخلصات'),style:theme.textTheme.titleLarge),
         SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -901,6 +920,8 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
           Text(tr(c,'Workflow completion does not indicate payment.','اكتمال المسار لا يعني الصرف.'),style:theme.textTheme.bodySmall),
           TextButton(onPressed:()=>widget.onNavigate(9),child:Text(tr(c,'Open claims','فتح المستخلصات'))),
         ])),
+        ],
+        if(dashboardSection=='financial')...[
         const SizedBox(height:20),
         Text(tr(c,'Financial position','الموقف المالي'),style:theme.textTheme.titleLarge),
         Text(tr(c,'Separate currencies and tax bases. These are recorded allocations and claims, not cash collections.','نفصل العملات والأساس الضريبي. هذه قيم تخصيص ومستخلصات مسجلة وليست تحصيلات نقدية.'),style:theme.textTheme.bodySmall),
@@ -925,15 +946,7 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
         ]))),
         if(claimGroups.isEmpty)Text(tr(c,'No comparable PO claim values.','لا توجد قيم مستخلصات قابلة للمقارنة.')),
         Text(tr(c,"Incomparable work orders excluded: ${d['claim_metrics']['excluded_orders']}","تكليفات مستبعدة لعدم إمكانية المقارنة: ${d['claim_metrics']['excluded_orders']}")),
-        const SizedBox(height:12),
-        Text(tr(c,"Contracts: ${d['contract_count']} · Work orders: ${d['work_order_count']} · Claims: ${d['claim_count']}","العقود: ${d['contract_count']} · التكليفات: ${d['work_order_count']} · المستخلصات: ${d['claim_count']}")),
-        const SizedBox(height:16),
-        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge),
-          Text(tr(c,'Conditional financial and quantity exhaustion scenarios, and current approval bottlenecks.','سيناريوهات استنفاد القيم والكميات، ومراحل الاعتماد المتكدسة حاليًا.')),
-          Text(tr(c,'Requires three complete months of positive recorded consumption. No forecast without sufficient data.','يتطلب استهلاكًا مسجلًا في ثلاثة شهور كاملة متتالية. لا توقع بلا بيانات كافية.'),style:theme.textTheme.bodySmall),
-          FilledButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_PredictiveDialog(api:api,token:token,org:org));if(current)await load();},icon:const Icon(Icons.insights_outlined),label:Text(tr(c,'Explore risks','تحليل المخاطر المستقبلية'))),
-        ])),
+        ],
         Text(tr(c,"As of ${d['as_of']}","وقت تحديث البيانات: ${d['as_of']}"),style:theme.textTheme.labelSmall),
       ],
     ]);
