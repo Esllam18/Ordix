@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 import unicodedata
+from .office import DOCX, XLSX, valid_office
 
 MAX_BYTES = 10 * 1024 * 1024
 TYPES = {".pdf": "application/pdf", ".png": "image/png",
-         ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".docx": DOCX, ".xlsx": XLSX}
 
 
 class DocumentDenied(Exception):
@@ -46,6 +47,10 @@ def validate_file(name: str, data: bytes) -> str:
     media_type = TYPES.get(suffix)
     if not media_type or not 0 < len(data) <= MAX_BYTES:
         raise DocumentInvalid()
+    if media_type in (DOCX, XLSX):
+        if not valid_office(data, media_type):
+            raise DocumentInvalid()
+        return media_type
     valid = {
         "application/pdf": data.startswith(b"%PDF-"),
         "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),

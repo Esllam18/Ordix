@@ -15,6 +15,7 @@ from .domain import MAX_BYTES, DocumentDenied, DocumentMissing, DocumentInvalid
 from .repository import SqlDocumentsRepository
 from .storage import LocalStorage
 from .preview import image_preview
+from .pdf_preview import pdf_preview
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["documents"])
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -57,7 +58,7 @@ def list_documents(organization_id: UUID, response: Response,
                    offset: int = Query(0, ge=0, le=1000000),
                    limit: int = Query(50, ge=1, le=100),
                    q: str = Query('', max_length=180),
-                   media: Literal['', 'application/pdf', 'image/png', 'image/jpeg'] = '',
+                   media: Literal['', 'application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] = '',
                    archived: bool = False,
                    folder_id: UUID | None = None,
                    root_only: bool = False,
@@ -99,6 +100,8 @@ def preview(organization_id: UUID, document_id: UUID,
             user: User = Depends(current_user), svc: DocumentService = Depends(service)):
     def generate():
         doc, data = svc.download(user.id, str(organization_id), str(document_id))
+        if doc.media_type == 'application/pdf':
+            return pdf_preview(data)
         return image_preview(data, doc.media_type)
     return Response(execute(generate), media_type="image/jpeg", headers=HEADERS)
 
