@@ -5,7 +5,7 @@ from app.core.database import get_engine
 from app.modules.identity.router import current_user
 from app.modules.identity.domain import User
 from app.modules.organizations.team_domain import TeamDenied, TeamMissing, TeamConflict
-from .domain import ScopeInput, ContractInput, AdjustmentInput
+from .domain import ScopeInput, ContractInput, AdjustmentInput, MetadataInput
 from .repository import ContractRepository
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["contracts"])
@@ -69,3 +69,9 @@ def detail(organization_id: UUID, contract_id: UUID, response: Response,
 def adjustment(organization_id: UUID, contract_id: UUID, body: AdjustmentInput, response: Response,
                user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
     return run(response, lambda: repo.add_adjustment(user.id,str(organization_id),str(contract_id),body))
+
+
+@router.post("/contracts/{contract_id}/metadata")
+def metadata(organization_id: UUID, contract_id: UUID, body: MetadataInput, response: Response,
+             user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response, lambda: repo.update_metadata(user.id,str(organization_id),str(contract_id),body))
