@@ -1098,7 +1098,7 @@ class _WorkOrdersBodyState extends ConsumerState<_WorkOrdersBody>{
   @override
   Widget build(BuildContext c){
     final theme=Theme.of(c);
-    return ListView(padding:const EdgeInsets.all(24),children:[
+    return ListView(padding:const EdgeInsets.all(20),children:[
       SignalPageHeading(path:tr(c,'WORKSPACE / WORK ORDERS','مساحة العمل / أوامر التكليف'),title:tr(c,'Work orders','أوامر التكليف'),subtitle:widget.workspace.name),
       Wrap(spacing:8,runSpacing:8,children:[
         FilledButton.icon(onPressed:busy?null:addOrder,icon:const Icon(Icons.add),label:Text(tr(c,'New work order','أمر تكليف جديد'))),
@@ -1111,18 +1111,32 @@ class _WorkOrdersBodyState extends ConsumerState<_WorkOrdersBody>{
       const SizedBox(height:16),
       if(failed)SignalPanel(child:Text(tr(c,'Unable to load work orders. Refresh to retry.','تعذر تحميل أوامر التكليف. حدّث للمحاولة.'))),
       if(!busy&&!failed&&orders.isEmpty)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(tr(c,'No work orders yet','لا توجد أوامر تكليف بعد'),style:theme.textTheme.titleLarge),
-        Text(tr(c,'Select a contract and review the financial impact before saving.','اختر العقد وراجع التأثير المالي قبل الحفظ.')),
+        Text(query.isEmpty?tr(c,'No work orders yet','لا توجد أوامر تكليف بعد'):tr(c,'No matching work orders','لا توجد تكليفات مطابقة'),style:theme.textTheme.titleLarge),
+        if(query.isEmpty)Text(tr(c,'Select a contract and review the financial impact before saving.','اختر العقد وراجع التأثير المالي قبل الحفظ.')),
+        if(query.isNotEmpty)TextButton(onPressed:(){search.clear();query='';offset=0;load();},child:Text(tr(c,'Clear search','مسح البحث'))),
       ])),
-      for(final r in orders)Padding(padding:const EdgeInsets.only(bottom:12),child:Card(elevation:0,child:InkWell(onTap:busy?null:()=>openOrder(r),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text(r['number'].toString(),textDirection:TextDirection.ltr,style:theme.textTheme.labelLarge)),Text(_poStatus(c,r['status']))]),
-        const SizedBox(height:8),
-        Text(r['title'].toString(),style:theme.textTheme.titleLarge),
-        Text('${r['contract_number']} · ${r['scope_ar']}${r['area_ar']==null?'':' / ${r['area_ar']}'}'),
-        const SizedBox(height:12),
-        Text('${_displayMoney(r['current_value'])} ${r['currency']}',textDirection:TextDirection.ltr,style:theme.textTheme.headlineSmall?.copyWith(color:theme.colorScheme.primary)),
-        Text(_basisLabel(c,r['amount_basis'] as String?)),
-      ]))))),
+      if(!busy&&!failed)Text(tr(c,"${orders.length} work orders on this page","${orders.length} تكليف في الصفحة الحالية"),style:theme.textTheme.labelMedium),
+      const SizedBox(height:8),
+      _CommercialCards(children:[
+        for(final r in orders) _CommercialCard(
+          key:ValueKey(r['id']),
+          number:r['number'].toString(),
+          title:r['title'].toString(),
+          contextLabel:[r['contract_number'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · '),
+          status:_poStatus(c,r['status']),
+          tone:r['status']=='cancelled'?SignalTone.error:r['status']=='issued'||r['status']=='completed'?SignalTone.success:SignalTone.neutral,
+          valueLabel:tr(c,'Current work-order value','قيمة التكليف الحالية'),
+          value:'${_displayMoney(r['current_value'])} ${r['currency']}',
+          basis:_basisLabel(c,r['amount_basis'] as String?),
+          details:[
+            if(r['project']!=null)Text(r['project'].toString(),style:theme.textTheme.bodySmall),
+            if(r['end_date']!=null)Text(tr(c,"Ends: ${r['end_date']}","النهاية: ${r['end_date']}"),style:theme.textTheme.bodySmall),
+            if(r['scope_assessment']=='outside')Text(tr(c,'Outside scope','خارج النطاق'),style:TextStyle(color:theme.colorScheme.tertiary)),
+            if(r['scope_assessment']=='undetermined')Text(tr(c,'Scope needs review','النطاق يحتاج مراجعة'),style:theme.textTheme.bodySmall),
+          ],
+          onTap:busy?null:()=>openOrder(r),
+        ),
+      ]),
       if(offset>0||orders.length==50)Wrap(spacing:8,children:[
         TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),
         TextButton(onPressed:busy||orders.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي'))),
@@ -1584,30 +1598,57 @@ class _ClaimsRegisterState extends State<_ClaimsRegister>{
   @override
   Widget build(BuildContext c){
     final theme=Theme.of(c);
-    return ListView(padding:const EdgeInsets.all(24),children:[
+    return ListView(padding:const EdgeInsets.all(20),children:[
       Row(children:[Expanded(child:SignalPageHeading(path:tr(c,'WORKSPACE / CLAIMS','مساحة العمل / المستخلصات'),title:tr(c,'Claims','المستخلصات'),subtitle:widget.order?['number']?.toString()??tr(c,'Internal / sub-invoices','الفواتير الداخلية والفرعية'))),if(widget.onClose!=null)IconButton(onPressed:widget.onClose,icon:const Icon(Icons.close))]),
       Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'New claim','مستخلص جديد'))),OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث'))),OutlinedButton.icon(onPressed:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_ClaimWorkflowReference(api:widget.api,token:widget.token,org:widget.org)),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Approval workflow','دورة الاعتماد')))]),
       const SizedBox(height:16),
       if(pipeline!=null)...[
-        Wrap(spacing:8,runSpacing:8,children:[for(final phase in pipeline!['phases'] as List)Chip(label:Text('${phase['name']} · ${phase['count']}'))]),
-        Text(tr(c,'Overdue: ${pipeline!['overdue']} · Follow-up due: ${pipeline!['follow_up_due']} · Untracked: ${pipeline!['untracked']}','متأخر: ${pipeline!['overdue']} · متابعة مستحقة: ${pipeline!['follow_up_due']} · مرحلة غير محددة: ${pipeline!['untracked']}')),
+        Wrap(spacing:8,runSpacing:8,children:[
+          _RegisterMetric(label:tr(c,'Overdue','مستخلصات متأخرة'),value:pipeline!['overdue'].toString(),icon:Icons.schedule),
+          _RegisterMetric(label:tr(c,'Follow-up due','متابعة مستحقة'),value:pipeline!['follow_up_due'].toString(),icon:Icons.event_available),
+          _RegisterMetric(label:tr(c,'Untracked','مرحلة غير محددة'),value:pipeline!['untracked'].toString(),icon:Icons.fact_check_outlined),
+        ]),
+        const SizedBox(height:8),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'Workflow distribution','توزيع مراحل المستخلصات'),style:theme.textTheme.titleMedium),
+          const SizedBox(height:8),
+          Wrap(spacing:8,runSpacing:8,children:[for(final phase in pipeline!['phases'] as List)Chip(label:Text('${phase['name']} · ${phase['count']}'))]),
+          Text(tr(c,'All claims in this register, independent of search. Workflow completion is not payment.','كل مستخلصات هذا السجل دون فلتر البحث. اكتمال المسار لا يعني الصرف.'),style:theme.textTheme.bodySmall),
+        ])),
+        const SizedBox(height:12),
       ],
       TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Claim, PO or contract number','رقم المستخلص أو التكليف أو العقد'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.arrow_forward)))),
       if(busy)const LinearProgressIndicator(),
       if(failed)Text(tr(c,'Unable to load claims. Refresh to retry.','تعذر تحميل المستخلصات. حدّث للمحاولة.')),
-      if(!busy&&!failed&&rows.isEmpty)SignalPanel(child:Text(tr(c,'No claims yet. Select the work order to begin.','لا توجد مستخلصات بعد. اختر أمر التكليف للبدء.'))),
+      if(!busy&&!failed&&rows.isEmpty)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(query.isEmpty?tr(c,'No claims yet. Select the work order to begin.','لا توجد مستخلصات بعد. اختر أمر التكليف للبدء.'):tr(c,'No matching claims','لا توجد مستخلصات مطابقة')),
+        if(query.isNotEmpty)TextButton(onPressed:(){search.clear();query='';offset=0;load();},child:Text(tr(c,'Clear search','مسح البحث'))),
+      ])),
       const SizedBox(height:12),
-      for(final r in rows)Padding(padding:const EdgeInsets.only(bottom:10),child:Card(elevation:0,child:InkWell(onTap:()async{await showDialog<void>(context:c,builder:(_)=>_ClaimTrackingDetail(api:widget.api,token:widget.token,org:widget.org,id:r['id'] as String));if(mounted)await load();},child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text(r['number']?.toString()??tr(c,'Number pending','رقم غير محدد'),style:theme.textTheme.titleMedium)),Text(_claimStatus(c,r['status']))]),
-        Text('${r['po_number']} · ${r['contract_number']} · ${r['claim_date']??'—'}'),
-        Text(r['tracking']?['stage']?['name_ar']?.toString()??tr(c,'Stage not set','مرحلة غير محددة')),
-        if(r['tracking']?['overdue']==true)Text(tr(c,'Overdue','متأخر'),style:TextStyle(color:theme.colorScheme.error)),
-        Text([r['claim_type'],r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · ')),
-        const SizedBox(height:12),
-        Text(tr(c,'Including tax','شامل الضريبة'),style:theme.textTheme.labelSmall),
-        Text('${_displayMoney(r['gross_value'])} ${r['currency']}',style:theme.textTheme.headlineSmall?.copyWith(color:theme.colorScheme.primary),textDirection:TextDirection.ltr),
-        if(r['document_id']==null)Text(tr(c,'Document not linked','المستند غير مربوط'),style:theme.textTheme.bodySmall),
-      ]))))),
+      if(!busy&&!failed)Text(tr(c,"${rows.length} claims on this page","${rows.length} مستخلص في الصفحة الحالية"),style:theme.textTheme.labelMedium),
+      const SizedBox(height:8),
+      _CommercialCards(children:[
+        for(final r in rows)_CommercialCard(
+          key:ValueKey(r['id']),
+          number:r['number']?.toString()??tr(c,'Number pending','رقم غير محدد'),
+          title:tr(c,"Work order ${r['po_number']}","أمر تكليف ${r['po_number']}"),
+          contextLabel:[r['contract_number'],r['claim_date'],r['claim_type']].where((x)=>x!=null).join(' · '),
+          status:_claimStatus(c,r['status']),
+          tone:r['status']=='cancelled'?SignalTone.error:r['status']=='approved'?SignalTone.success:SignalTone.neutral,
+          valueLabel:tr(c,'Claim value including tax','قيمة المستخلص شاملة الضريبة'),
+          value:'${_displayMoney(r['gross_value'])} ${r['currency']}',
+          basis:tr(c,"Before tax: ${_displayMoney(r['net_value'])}","قبل الضريبة: ${_displayMoney(r['net_value'])}"),
+          details:[
+            SignalStatus(label:r['tracking']?['stage']?['name_ar']?.toString()??tr(c,'Stage not set','مرحلة غير محددة'),tone:SignalTone.info),
+            if(r['tracking']?['overdue']==true)SignalStatus(label:tr(c,"Overdue: ${r['tracking']['delay_days']} days","متأخر: ${r['tracking']['delay_days']} يوم"),tone:SignalTone.error),
+            if(r['tracking']?['follow_up_due']==true)SignalStatus(label:tr(c,'Follow-up due','متابعة مستحقة'),tone:SignalTone.warning),
+            if(r['tracking']?['completed']==true)Text(tr(c,'Workflow completed','المسار مكتمل'),style:theme.textTheme.bodySmall),
+            if(r['document_id']==null)Text(tr(c,'Document not linked','المستند غير مربوط'),style:theme.textTheme.bodySmall),
+            Text([r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · '),style:theme.textTheme.bodySmall),
+          ],
+          onTap:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_ClaimTrackingDetail(api:widget.api,token:widget.token,org:widget.org,id:r['id'] as String));if(mounted)await load();},
+        ),
+      ]),
       if(offset>0||rows.length==50)Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي')))]),
     ]);
   }
@@ -2782,5 +2823,56 @@ class _PredictiveDialogState extends State<_PredictiveDialog>{
         Text(tr(c,"As of ${d['as_of']}","وقت التحليل: ${d['as_of']}"),style:theme.textTheme.labelSmall),
       ])),
     ])));
+  }
+}
+
+
+// Shared register presentation. No financial aggregation or lifecycle inference.
+class _CommercialCards extends StatelessWidget {
+  const _CommercialCards({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,constraints){
+    final two=constraints.maxWidth>=780&&MediaQuery.textScalerOf(context).scale(14)<=20;
+    final width=two?(constraints.maxWidth-12)/2:constraints.maxWidth;
+    return Wrap(spacing:12,runSpacing:12,children:[
+      for(final child in children)SizedBox(width:width,child:child),
+    ]);
+  });
+}
+
+class _CommercialCard extends StatelessWidget {
+  const _CommercialCard({super.key,required this.number,required this.title,required this.contextLabel,
+    required this.status,required this.tone,required this.valueLabel,required this.value,
+    required this.basis,required this.details,required this.onTap});
+  final String number,title,contextLabel,status,valueLabel,value,basis;
+  final SignalTone tone;
+  final List<Widget> details;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context){
+    final theme=Theme.of(context),colors=theme.colorScheme;
+    return Card(margin:EdgeInsets.zero,elevation:0,shape:RoundedRectangleBorder(
+      borderRadius:BorderRadius.circular(10),side:BorderSide(color:colors.outlineVariant)),
+      child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(10),child:Padding(
+        padding:const EdgeInsets.all(16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[Expanded(child:Text(number,style:theme.textTheme.labelLarge)),Icon(Icons.arrow_forward_ios,size:14,color:colors.onSurfaceVariant)]),
+          const SizedBox(height:8),
+          Text(title,style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
+          Text(contextLabel,style:theme.textTheme.bodySmall),
+          const SizedBox(height:8),
+          SignalStatus(label:status,tone:tone),
+          const Divider(height:24),
+          Text(valueLabel,style:theme.textTheme.labelMedium),
+          Text(value,textDirection:TextDirection.ltr,style:theme.textTheme.headlineSmall?.copyWith(color:colors.primary,fontWeight:FontWeight.w600)),
+          Text(basis,style:theme.textTheme.bodySmall),
+          if(details.isNotEmpty)...[
+            const SizedBox(height:10),
+            for(final detail in details)Padding(padding:const EdgeInsets.only(bottom:4),child:detail),
+          ],
+        ]),
+      )),
+    );
   }
 }
