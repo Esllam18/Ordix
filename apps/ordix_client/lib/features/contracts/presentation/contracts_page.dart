@@ -833,3 +833,311 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
     ]);
   }
 }
+
+
+class WorkOrdersPage extends ConsumerWidget {
+  const WorkOrdersPage({super.key,required this.onNavigate});
+  final ValueChanged<int> onNavigate;
+  @override
+  Widget build(BuildContext context,WidgetRef ref){
+    final session=ref.watch(sessionProvider).session;
+    final workspace=ref.watch(selectedWorkspaceProvider);
+    if(session==null||workspace==null||workspace.role!='owner'){
+      return ListView(padding:const EdgeInsets.all(24),children:[
+        SignalPageHeading(path:tr(context,'WORKSPACE / WORK ORDERS','مساحة العمل / أوامر التكليف'),title:tr(context,'Work orders','أوامر التكليف'),subtitle:workspace?.name??''),
+        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(workspace==null?tr(context,'Choose a company first','اختر شركة أولًا'):tr(context,'Available to company owners','متاح لمالك الشركة')),
+          if(workspace==null)TextButton(onPressed:()=>onNavigate(3),child:Text(tr(context,'Choose company','اختيار الشركة'))),
+        ])),
+      ]);
+    }
+    return _WorkOrdersBody(key:ValueKey((session,workspace.id)),session:session,workspace:workspace,onNavigate:onNavigate);
+  }
+}
+
+class _WorkOrdersBody extends ConsumerStatefulWidget{
+  const _WorkOrdersBody({super.key,required this.session,required this.workspace,required this.onNavigate});
+  final Session session;
+  final Workspace workspace;
+  final ValueChanged<int> onNavigate;
+  @override
+  ConsumerState<_WorkOrdersBody> createState()=>_WorkOrdersBodyState();
+}
+class _WorkOrdersBodyState extends ConsumerState<_WorkOrdersBody>{
+  final search=TextEditingController();
+  List<Map<String,dynamic>> orders=[];
+  bool busy=true,failed=false;
+  int offset=0;
+  String query='';
+  ContractsApi get api=>ref.read(contractsApiProvider);
+  String get token=>widget.session.token;
+  String get org=>widget.workspace.id;
+  bool get current=>mounted&&identical(ref.read(sessionProvider).session,widget.session)&&ref.read(selectedWorkspaceProvider)?.id==org;
+  @override
+  void initState(){super.initState();Future.microtask(load);}
+  @override
+  void dispose(){search.dispose();super.dispose();}
+  void handle(Object e){
+    if(!current)return;
+    if(e is ContractFailure&&e.status==401){ref.read(sessionProvider.notifier).expire(widget.session);return;}
+    setState(()=>failed=true);
+  }
+  Future<void> load()async{
+    if(!current)return;
+    setState((){busy=true;failed=false;orders=[];});
+    try{
+      final rows=await api.list(token,org,'work-orders',query:{'q':query,'offset':'$offset','limit':'50'});
+      if(current)setState(()=>orders=rows);
+    }catch(e){handle(e);}finally{if(current)setState(()=>busy=false);}
+  }
+  Future<void> addOrder()async{
+    if(busy||!current)return;
+    setState(()=>busy=true);
+    try{
+      final contract=await showDialog<Map<String,dynamic>>(context:context,builder:(_)=>_PoContractSearch(api:api,token:token,org:org));
+      if(contract==null||!current)return;
+      final scopes=<Map<String,dynamic>>[];
+      for(var start=0;;start+=100){
+        final page=await api.list(token,org,'scopes',query:{'offset':'$start','limit':'100'});
+        if(!current)return;
+        scopes.addAll(page.where((r)=>r['active']==true));
+        if(page.length<100)break;
+      }
+      final links=await api.list(token,org,'scope-area-links');
+      if(!current)return;
+      final body=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_PoForm(api:api,token:token,org:org,contract:contract,scopes:scopes,links:links));
+      if(body==null||!current)return;
+      final report=await api.request(token,org,'work-orders/preview',body:body,post:true) as Map<String,dynamic>;
+      if(!current)return;
+      final confirmed=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_PoReview(body:body,report:report));
+      if(confirmed==null||!current)return;
+      await api.request(token,org,'work-orders',body:confirmed,post:true);
+      if(current){offset=0;query='';search.clear();await load();}
+    }catch(e){
+      if(current){
+        if(e is ContractFailure&&e.status==401){handle(e);}
+        else{
+          await load();
+          if(current)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Save not confirmed. Check the refreshed register before retrying; duplicate or review conflict may exist.','لم يتأكد الحفظ. راجع القائمة المحدثة قبل المحاولة؛ قد يوجد تكرار أو تعارض في المراجعة.'))));
+        }
+      }
+    }finally{if(current)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c){
+    final theme=Theme.of(c);
+    return ListView(padding:const EdgeInsets.all(24),children:[
+      SignalPageHeading(path:tr(c,'WORKSPACE / WORK ORDERS','مساحة العمل / أوامر التكليف'),title:tr(c,'Work orders','أوامر التكليف'),subtitle:widget.workspace.name),
+      Wrap(spacing:8,runSpacing:8,children:[
+        FilledButton.icon(onPressed:busy?null:addOrder,icon:const Icon(Icons.add),label:Text(tr(c,'New work order','أمر تكليف جديد'))),
+        OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث'))),
+        TextButton(onPressed:()=>widget.onNavigate(7),child:Text(tr(c,'Contracts','العقود'))),
+      ]),
+      const SizedBox(height:16),
+      if(busy)const LinearProgressIndicator(),
+      TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(hintText:tr(c,'Search PO, title or contract','ابحث برقم التكليف أو العنوان أو العقد'),prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.arrow_forward)))),
+      const SizedBox(height:16),
+      if(failed)SignalPanel(child:Text(tr(c,'Unable to load work orders. Refresh to retry.','تعذر تحميل أوامر التكليف. حدّث للمحاولة.'))),
+      if(!busy&&!failed&&orders.isEmpty)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(tr(c,'No work orders yet','لا توجد أوامر تكليف بعد'),style:theme.textTheme.titleLarge),
+        Text(tr(c,'Select a contract and review the financial impact before saving.','اختر العقد وراجع التأثير المالي قبل الحفظ.')),
+      ])),
+      for(final r in orders)Padding(padding:const EdgeInsets.only(bottom:12),child:Card(elevation:0,child:InkWell(onTap:busy?null:()=>showDialog<void>(context:c,builder:(_)=>_PoDetail(row:r)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(r['number'].toString(),textDirection:TextDirection.ltr,style:theme.textTheme.labelLarge)),Text(_poStatus(c,r['status']))]),
+        const SizedBox(height:8),
+        Text(r['title'].toString(),style:theme.textTheme.titleLarge),
+        Text('${r['contract_number']} · ${r['scope_ar']}${r['area_ar']==null?'':' / ${r['area_ar']}'}'),
+        const SizedBox(height:12),
+        Text('${_displayMoney(r['current_value'])} ${r['currency']}',textDirection:TextDirection.ltr,style:theme.textTheme.headlineSmall?.copyWith(color:theme.colorScheme.primary)),
+        Text(_basisLabel(c,r['amount_basis'] as String?)),
+      ]))))),
+      if(offset>0||orders.length==50)Wrap(spacing:8,children:[
+        TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),
+        TextButton(onPressed:busy||orders.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي'))),
+      ]),
+    ]);
+  }
+}
+
+String _poStatus(BuildContext c,Object? v)=>tr(c,const {'draft':'Draft','issued':'Issued','completed':'Completed','cancelled':'Cancelled'}[v]??'Unknown',const {'draft':'مسودة','issued':'صادر','completed':'مكتمل','cancelled':'ملغى'}[v]??'غير محدد');
+
+class _PoContractSearch extends StatefulWidget{
+  const _PoContractSearch({required this.api,required this.token,required this.org});
+  final ContractsApi api;
+  final String token,org;
+  @override
+  State<_PoContractSearch> createState()=>_PoContractSearchState();
+}
+class _PoContractSearchState extends State<_PoContractSearch>{
+  final search=TextEditingController();
+  List<Map<String,dynamic>> rows=[];
+  bool busy=true,failed=false;
+  int offset=0;
+  String query='';
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){search.dispose();super.dispose();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;rows=[];});
+    try{
+      final r=await widget.api.list(widget.token,widget.org,'contracts',query:{'q':query,'offset':'$offset','limit':'50'});
+      if(mounted)setState(()=>rows=r);
+    }catch(_){if(mounted)setState(()=>failed=true);}finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Select parent contract','اختيار العقد التابع له')),content:SizedBox(width:480,height:360,child:Column(children:[
+    TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(hintText:tr(c,'Search number or name','ابحث برقم العقد أو اسمه'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.search)))),
+    if(busy)const LinearProgressIndicator(),
+    if(failed)Text(tr(c,'Unable to load contracts','تعذر تحميل العقود')),
+    Expanded(child:ListView(children:[for(final r in rows)ListTile(title:Text('${r['contract_number']} · ${r['name']??''}'),subtitle:Text('${r['scope_ar']} · ${_statusLabel(c,r['status'] as String?)}'),onTap:()=>Navigator.pop(c,r)),if(!busy&&!failed&&rows.isEmpty)Text(tr(c,'No contracts found','لا توجد عقود مطابقة'))])),
+    Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي')))]),
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء')))]);
+}
+
+class _PoForm extends StatefulWidget{
+  const _PoForm({required this.api,required this.token,required this.org,required this.contract,required this.scopes,required this.links});
+  final ContractsApi api;
+  final String token,org;
+  final Map<String,dynamic> contract;
+  final List<Map<String,dynamic>> scopes,links;
+  @override
+  State<_PoForm> createState()=>_PoFormState();
+}
+class _PoFormState extends State<_PoForm>{
+  final form=GlobalKey<FormState>();
+  final number=TextEditingController(),title=TextEditingController(),project=TextEditingController(),site=TextEditingController(),governorate=TextEditingController(),type=TextEditingController(),original=TextEditingController(),value=TextEditingController(),duration=TextEditingController(),notes=TextEditingController(),evidence=TextEditingController();
+  late String scope;
+  String? area;
+  String status='draft',unit='months',convention='unknown',assessment='undetermined';
+  DateTime? issue,start,end;
+  Map<String,dynamic>? document,boq;
+  @override
+  void initState(){super.initState();scope=widget.contract['scope_id'] as String;}
+  @override
+  void dispose(){for(final c in [number,title,project,site,governorate,type,original,value,duration,notes,evidence]){c.dispose();}super.dispose();}
+  String? nullable(TextEditingController c)=>c.text.trim().isEmpty?null:c.text.trim();
+  String? requiredText(String? v)=>v==null||v.trim().isEmpty?tr(context,'Required','مطلوب'):null;
+  String? amount(String? v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim()??'')?null:tr(context,'Invalid amount','مبلغ غير صحيح');
+  String? date(DateTime? d)=>d?.toIso8601String().split('T').first;
+  String label(String id){for(final r in widget.scopes){if(r['id']==id)return tr(context,(r['name_en']??r['name_ar']).toString(),r['name_ar'].toString());}return id==widget.contract['scope_id']?widget.contract['scope_ar'].toString():id;}
+  Future<void> chooseScope(bool chooseArea)async{
+    final choices=widget.scopes.where((r)=>!chooseArea||r['id']!=scope).toList();
+    if(chooseArea)choices.sort((a,b){int rank(Map<String,dynamic> x)=>widget.links.any((l)=>l['scope_id']==scope&&l['area_id']==x['id'])?0:1;return rank(a).compareTo(rank(b));});
+    final id=await showDialog<String>(context:context,builder:(_)=>_ScopeSearch(scopes:choices));
+    if(mounted&&id!=null)setState((){if(chooseArea){area=id;}else{scope=id;area=null;}assessment='undetermined';evidence.clear();});
+  }
+  Future<void> pickDate(String field)async{
+    final d=await showDatePicker(context:context,initialDate:(field=='issue'?issue:field=='start'?start:end)??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime(2200));
+    if(mounted&&d!=null)setState((){if(field=='issue')issue=d;else if(field=='start')start=d;else end=d;});
+  }
+  Future<void> pickDoc(bool excel)async{
+    final d=await showDialog<Map<String,dynamic>>(context:context,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org,excelOnly:excel));
+    if(mounted&&d!=null)setState((){if(excel)boq=d;else document=d;});
+  }
+  Widget field(TextEditingController controller,String en,String ar,{int max=240,bool required=false})=>TextFormField(controller:controller,maxLength:max,decoration:InputDecoration(labelText:tr(context,en,ar)),validator:required?requiredText:null);
+  void submit(){
+    if(!form.currentState!.validate())return;
+    if((status=='issued'&&issue==null)||(start!=null&&end!=null&&end!.isBefore(start!))){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Check issue and end dates','راجع تاريخ الإصدار والنهاية'))));return;
+    }
+    Navigator.pop(context,<String,Object?>{'contract_id':widget.contract['id'],'number':number.text.trim(),'title':title.text.trim(),'scope_id':scope,'area_id':area,
+      'project':nullable(project),'site':nullable(site),'governorate':nullable(governorate),'project_type':nullable(type),'original_value':nullable(original),'current_value':value.text.trim(),'status':status,
+      'issue_date':date(issue),'start_date':date(start),'end_date':date(end),'duration':int.tryParse(duration.text.trim()),'duration_unit':duration.text.trim().isEmpty?null:unit,'end_convention':convention,
+      'scope_assessment':assessment,'scope_evidence':nullable(evidence),'document_id':document?['id'],'boq_document_id':boq?['id'],'notes':nullable(notes)});
+  }
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'New work order','أمر تكليف جديد')),content:SizedBox(width:540,child:Form(key:form,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(tr(c,'Parent contract','العقد التابع له'),style:Theme.of(c).textTheme.labelMedium),
+      Text('${widget.contract['contract_number']} · ${widget.contract['name']??''}',style:Theme.of(c).textTheme.titleMedium),
+      Text('${widget.contract['scope_ar']} · ${widget.contract['client_name']??''} · ${widget.contract['currency']}'),
+      Text(tr(c,'Current contract value','قيمة العقد الحالية')+': '+_displayMoney(widget.contract['contract_value'])),
+    ])),
+    const SizedBox(height:12),
+    field(number,'PO number','رقم أمر التكليف',max:160,required:true),field(title,'Title','العنوان',required:true),
+    OutlinedButton.icon(onPressed:()=>chooseScope(false),icon:const Icon(Icons.map_outlined),label:Text(tr(c,'Execution scope: ${label(scope)}','نطاق التنفيذ: ${label(scope)}'))),
+    OutlinedButton.icon(onPressed:()=>chooseScope(true),icon:const Icon(Icons.location_on_outlined),label:Text(area==null?tr(c,'Select area','اختيار المنطقة'):label(area!))),
+    if(area!=null)TextButton(onPressed:()=>setState((){area=null;assessment='undetermined';evidence.clear();}),child:Text(tr(c,'Clear area','إزالة المنطقة'))),
+    field(governorate,'Governorate','المحافظة',max:120),field(project,'Project','المشروع'),field(site,'Site','الموقع'),
+    field(type,'Project type','نوع المشروع',max:120),
+    Wrap(spacing:6,runSpacing:4,children:[for(final x in ['إتاحة','إحلال وتجديد','توسعات','مجتمعات عمرانية','مجتمعات مغلقة','تحول رقمي','ربط المحمول','صيانة','حياة كريمة'])ActionChip(label:Text(x),onPressed:()=>type.text=x)]),
+    TextFormField(controller:original,keyboardType:const TextInputType.numberWithOptions(decimal:true),validator:(v)=>v==null||v.trim().isEmpty?null:amount(v),decoration:InputDecoration(labelText:tr(c,'Original value (optional)','القيمة الأصلية (اختياري)'))),
+    TextFormField(controller:value,keyboardType:const TextInputType.numberWithOptions(decimal:true),validator:amount,decoration:InputDecoration(labelText:tr(c,'Current value','القيمة الحالية'))),
+    Text('${widget.contract['currency']} · ${_basisLabel(c,widget.contract['amount_basis'] as String?)}',style:Theme.of(c).textTheme.bodySmall),
+    DropdownButtonFormField<String>(value:status,decoration:InputDecoration(labelText:tr(c,'Status','الحالة')),items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_poStatus(c,x)))],onChanged:(v)=>setState(()=>status=v!)),
+    Wrap(spacing:8,children:[OutlinedButton(onPressed:()=>pickDate('issue'),child:Text(date(issue)??tr(c,'Issue date','تاريخ الإصدار'))),OutlinedButton(onPressed:()=>pickDate('start'),child:Text(date(start)??tr(c,'Start','البداية'))),OutlinedButton(onPressed:()=>pickDate('end'),child:Text(date(end)??tr(c,'End','النهاية')))]),
+    TextFormField(controller:duration,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:tr(c,'Stated duration','المدة المسجلة')),validator:(v){if(v==null||v.trim().isEmpty)return null;final n=int.tryParse(v.trim());return n!=null&&n>0&&n<=36500?null:tr(c,'Invalid duration','مدة غير صحيحة');}),
+    DropdownButtonFormField<String>(value:unit,items:[for(final x in ['days','months','years'])DropdownMenuItem(value:x,child:Text(_unitLabel(c,x)))],onChanged:(v)=>setState(()=>unit=v!)),
+    DropdownButtonFormField<String>(value:convention,decoration:InputDecoration(labelText:tr(c,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(c,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(c,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(c,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
+    DropdownButtonFormField<String>(value:assessment,decoration:InputDecoration(labelText:tr(c,'Scope assessment','مراجعة النطاق')),items:[DropdownMenuItem(value:'undetermined',child:Text(tr(c,'Needs review','يحتاج مراجعة'))),DropdownMenuItem(value:'inside',child:Text(tr(c,'Inside scope','داخل النطاق'))),DropdownMenuItem(value:'outside',child:Text(tr(c,'Outside scope','خارج النطاق')))],onChanged:(v)=>setState(()=>assessment=v!)),
+    if(assessment!='undetermined')field(evidence,'Evidence / contractual reference','مرجع قرار النطاق',max:4000,required:true),
+    OutlinedButton.icon(onPressed:()=>pickDoc(false),icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Work-order document','مستند التكليف'))),
+    OutlinedButton.icon(onPressed:()=>pickDoc(true),icon:const Icon(Icons.table_chart_outlined),label:Text(boq?['filename']?.toString()??tr(c,'Rate sheet (Excel)','مقايسة Excel'))),
+    field(notes,'Notes','الملاحظات',max:4000),
+  ])))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton.icon(onPressed:submit,icon:const Icon(Icons.fact_check_outlined),label:Text(tr(c,'Review before saving','مراجعة قبل الحفظ')))]);
+}
+
+String _poAlert(BuildContext c,String code){
+  final en={'scope_not_explicit':'Scope not explicitly covered','area_not_linked':'Area link not confirmed','scope_unreviewed':'Scope needs review','outside_scope':'Outside scope: verify allowance','contract_not_active':'Contract not active','document_missing':'Work-order document missing','before_contract_start':'Starts before contract','after_contract_end':'Ends after contract','end_difference':'Calculated end differs','incomparable_amounts':'Amounts cannot be compared','contract_overrun':'Contract budget exceeded','contract_near_limit':'Contract allocation at least 90%','contract_early_warning':'Contract allocation at least 80%'};
+  final ar={'scope_not_explicit':'النطاق غير مشمول صراحة في العقد','area_not_linked':'ارتباط المنطقة بالنطاق غير مؤكد','scope_unreviewed':'النطاق يحتاج مراجعة','outside_scope':'خارج النطاق: راجع استحقاق العلاوة','contract_not_active':'العقد ليس ساريًا','document_missing':'مستند التكليف غير مربوط','before_contract_start':'بداية قبل العقد','after_contract_end':'نهاية بعد العقد','end_difference':'اختلاف النهاية المحسوبة','incomparable_amounts':'لا يمكن مقارنة القيم المالية','contract_overrun':'تجاوز قيمة العقد','contract_near_limit':'تخصيص 90% أو أكثر من العقد','contract_early_warning':'تخصيص 80% أو أكثر من العقد'};
+  return tr(c,en[code]??'Review required',ar[code]??'يحتاج مراجعة');
+}
+class _PoReview extends StatefulWidget{
+  const _PoReview({required this.body,required this.report});
+  final Map<String,Object?> body;
+  final Map<String,dynamic> report;
+  @override
+  State<_PoReview> createState()=>_PoReviewState();
+}
+class _PoReviewState extends State<_PoReview>{
+  final reason=TextEditingController();
+  @override
+  void dispose(){reason.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext c){
+    final r=widget.report;
+    final alerts=(r['alerts'] as List?)??[];
+    final requires=r['requires_review']==true&&widget.body['status']=='issued';
+    final duplicate=r['duplicate']==true;
+    final percent=double.tryParse(r['projected_percent']?.toString()??'');
+    final theme=Theme.of(c);
+    return AlertDialog(title:Text(tr(c,'Commercial review','مراجعة التأثير المالي')),content:SizedBox(width:520,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(tr(c,'If this order is issued','في حالة إصدار هذا التكليف'),style:theme.textTheme.labelLarge),
+      SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(tr(c,'Remaining contract value after issue','المتبقي من العقد بعد الإصدار')),
+        Text('${_displayMoney(r['remaining_after'])} ${r['currency']}',style:theme.textTheme.headlineMedium?.copyWith(color:percent!=null&&percent>100?theme.colorScheme.error:theme.colorScheme.primary),textDirection:TextDirection.ltr),
+        if(percent!=null)...[const SizedBox(height:8),LinearProgressIndicator(value:(percent/100).clamp(0.0,1.0).toDouble()),Text('${percent.toStringAsFixed(2)}%')],
+        const Divider(),
+        for(final item in [[tr(c,'Contract value','قيمة العقد'),r['contract_value']],[tr(c,'Issued and completed POs','التكليفات الصادرة والمكتملة'),r['committed_value']],[tr(c,'After issue','القيمة المخصصة بعد الإصدار'),r['projected_value']],[tr(c,'Before issue','المتبقي قبل الإصدار'),r['remaining_before']]])
+          Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(item[0].toString())),Text(_displayMoney(item[1]),textDirection:TextDirection.ltr)])),
+        Text('${r['currency']} · ${_basisLabel(c,r['amount_basis'] as String?)}'),
+        Text(tr(c,'Drafts excluded: ${r['draft_count']}','المسودات المستبعدة: ${r['draft_count']}')),
+        if(r['suggested_end']!=null)Text(tr(c,'Calculated end: ${r['suggested_end']}','النهاية المحسوبة: ${r['suggested_end']}')),
+      ])),
+      if(duplicate)ListTile(leading:Icon(Icons.error_outline,color:theme.colorScheme.error),title:Text(tr(c,'Duplicate PO number in this contract','رقم التكليف مكرر داخل نفس العقد'))),
+      for(final a in alerts)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.warning_amber_rounded,color:a['severity']=='high'?theme.colorScheme.error:theme.colorScheme.tertiary),title:Text(_poAlert(c,a['code'].toString()))),
+      if(requires)TextField(controller:reason,maxLength:4000,maxLines:3,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:tr(c,'Reason for proceeding despite review alerts','سبب التسجيل رغم التنبيهات'))),
+      Text(tr(c,'The server rechecks before saving. A recorded reason is not an approval or allowance.','السيرفر يعيد التحقق قبل الحفظ. تسجيل السبب ليس اعتمادًا أو استحقاقًا للعلاوة.'),style:theme.textTheme.bodySmall),
+    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:duplicate||(requires&&reason.text.trim().isEmpty)?null:()=>Navigator.pop(c,{...widget.body,'review_reason':reason.text.trim().isEmpty?null:reason.text.trim()}),child:Text(tr(c,'Confirm record','تأكيد التسجيل')))]);
+  }
+}
+class _PoDetail extends StatelessWidget{
+  const _PoDetail({required this.row});
+  final Map<String,dynamic> row;
+  @override
+  Widget build(BuildContext c){
+    final snapshot=(row['review_snapshot'] as Map?)??{};
+    final alerts=(snapshot['alerts'] as List?)??[];
+    return AlertDialog(title:Text(row['title'].toString()),content:SizedBox(width:520,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+      Text('${row['number']} · ${row['contract_number']}'),
+      Text('${_displayMoney(row['current_value'])} ${row['currency']}',style:Theme.of(c).textTheme.headlineMedium,textDirection:TextDirection.ltr),
+      for(final item in [[tr(c,'Status','الحالة'),_poStatus(c,row['status'])],[tr(c,'Original value','القيمة الأصلية'),_displayMoney(row['original_value'])],[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Issue','الإصدار'),row['issue_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'End','النهاية'),row['end_date']]])
+        ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??'—')),
+      const Divider(),
+      Text(tr(c,'Recorded review at creation — not a current balance','المراجعة المحفوظة عند الإنشاء — ليست الرصيد الحالي')),
+      for(final a in alerts)Text(_poAlert(c,a['code'].toString())),
+      if(row['review_reason']!=null)Text(row['review_reason'].toString()),
+    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
+  }
+}
