@@ -1,0 +1,93 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ordix_client/app/ordix_app.dart';
+import 'package:ordix_client/features/identity/domain/session.dart';
+import 'package:ordix_client/features/identity/presentation/session_controller.dart';
+import 'package:ordix_client/features/organizations/domain/workspace.dart';
+import 'package:ordix_client/features/organizations/presentation/workspace_providers.dart';
+import 'package:ordix_client/features/settings/presentation/preferences_controller.dart';
+import 'package:ordix_client/features/system/presentation/health_providers.dart';
+import 'package:ordix_client/features/documents/domain/document.dart';
+import 'package:ordix_client/features/documents/data/document_picker.dart';
+import 'package:ordix_client/features/documents/presentation/document_providers.dart';
+import 'widget_test.dart' show FakePreferences, FakeHealthRepository;
+
+class FakeDocuments implements DocumentsRepository {
+  final records = <DocumentRecord>[];
+  int reads = 0;
+
+  @override
+  Future<List<DocumentRecord>> list(String token, String org, int offset) async {
+    reads++;
+    return List.of(records);
+  }
+
+  @override
+  Future<void> upload(String token, String org, String name, Uint8List bytes) async {
+    records.add(DocumentRecord(id: 'test', name: name, mediaType: 'application/pdf',
+      size: bytes.length, createdAt: DateTime.utc(2026, 1, 1)));
+  }
+
+  @override
+  Future<Uint8List> download(String token, String org, DocumentRecord document) async =>
+      Uint8List.fromList([1, 2, 3]);
+}
+
+class FakePicker extends DocumentPicker {
+  bool saved = false;
+  @override
+  Future<PickedDocument?> pick() async =>
+      PickedDocument('sample.pdf', Uint8List.fromList([1, 2, 3]));
+
+  @override
+  Future<void> save(String name, Uint8List bytes) async { saved = true; }
+}
+
+void main() {
+  Future<void> openDocuments(WidgetTester tester, FakeDocuments repo, FakePicker picker, String role, double width) async {
+    await tester.binding.setSurfaceSize(Size(width, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        preferencesRepositoryProvider.overrideWithValue(FakePreferences()),
+        healthRepositoryProvider.overrideWithValue(FakeHealthRepository()),
+        initialSessionProvider.overrideWithValue(const Session(token: 'test', displayName: 'Test', email: 'test@example.test')),
+        selectedWorkspaceProvider.overrideWith((ref) => Workspace(id: 'org', name: 'Synthetic', role: role)),
+        documentsRepositoryProvider.overrideWithValue(repo),
+        documentPickerProvider.overrideWithValue(picker),
+      ],
+      child: const OrdixApp(),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Documents'));
+    await tester.pumpAndSettle();
+  }
+
+  for (final width in [390.0, 1366.0]) {
+    testWidgets('owner uploads and downloads at $width', (tester) async {
+      final repo = FakeDocuments();
+      final picker = FakePicker();
+      await openDocuments(tester, repo, picker, 'owner', width);
+      expect(find.text('No documents yet'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Upload file'));
+      await tester.pumpAndSettle();
+      expect(find.text('sample.pdf'), findsOneWidget);
+      final download = find.byTooltip('Download file');
+      await tester.ensureVisible(download);
+      await tester.tap(download);
+      await tester.pumpAndSettle();
+      expect(picker.saved, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('member cannot load documents', (tester) async {
+    final repo = FakeDocuments();
+    await openDocuments(tester, repo, FakePicker(), 'member', 390);
+    expect(repo.reads, 0);
+    expect(find.text('Document access is currently limited to the owner.'), findsOneWidget);
+  });
+}

@@ -24,3 +24,6 @@ Migration 0004, membership-filtered list/detail APIs, local operator provisionin
 
 ## Team slice checkpoint
 Migration 0005 and owner-only team management, existing-account membership provisioning, scoped access toggle, activity log, and responsive client implemented. Role policy is fixed owner/member for now; custom role editor, invitations, full audit coverage and global session hardening remain pending. Tests added for API transport, UI, and opt-in local PostgreSQL integration; not yet executed. Next: verify current branch locally, then document storage foundation with explicit document permissions and tenant boundaries. No business scope/contract assumptions.
+
+## Document checkpoint
+Migration 0006, private local UUID storage, owner-only upload/list/download, content size/type/signature validation, SHA-256 download checks, audit, paginated adaptive UI and opt-in isolated PostgreSQL tests are committed. Verify local round trip before adding versioning, R2, malware controls, safe preview or large-file support. File picker/native saves and all new tests are pending local execution. No domain contract implementation yet.

@@ -36,6 +36,9 @@ def validate_file(name: str, data: bytes) -> str:
             or name.endswith(".") or any(c in name for c in '/\\<>:"|?*')
             or any(unicodedata.category(c).startswith("C") for c in name)):
         raise DocumentInvalid()
+    stem = name.split(".", 1)[0].rstrip().upper()
+    if stem in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}:
+        raise DocumentInvalid()
     suffix = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
     media_type = TYPES.get(suffix)
     if not media_type or not 0 < len(data) <= MAX_BYTES:
