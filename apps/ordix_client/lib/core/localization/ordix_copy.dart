@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  businessClaims('Claims', 'المستخلصات'),
   businessWorkOrders('Work orders', 'أوامر التكليف'),
   businessScopes('Scopes', 'النطاقات'),
   businessContracts('Contracts', 'العقود'),

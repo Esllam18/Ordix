@@ -1253,7 +1253,14 @@ class _PoDetailState extends State<_PoDetail>{
         Text(tr(c,'Change history','سجل التعديلات والحالة'),style:theme.textTheme.titleMedium),
         if(events.isEmpty)Text(tr(c,'No changes recorded','لا توجد تعديلات مسجلة')),
         for(final e in events)ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.history),title:Text(e['kind']=='status'?tr(c,'Status: ${_poStatus(c,e['after']['status'])}','الحالة: ${_poStatus(c,e['after']['status'])}'):'${e['kind']=='increase'?'+':'−'} ${_displayMoney(e['amount'])}'),subtitle:Text([e['reference'],e['effective_date'],e['reason'],e['document_name']].where((v)=>v!=null).join(' · '))),
-        Text(tr(c,'Claims: not available yet.','المستخلصات غير متاحة حتى الآن.')),
+        if(data!['claim_metrics'] is Map)...[
+          Text(tr(c,'Claims against this order','المستخلصات على أمر التكليف'),style:theme.textTheme.titleMedium),
+          _ClaimBalancePanel(metric:Map<String,dynamic>.from(data!['claim_metrics'] as Map)),
+          TextButton.icon(onPressed:busy?null:()async{
+            await showDialog<void>(context:c,builder:(_)=>Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760,maxHeight:740),child:_ClaimsRegister(api:widget.api,token:widget.token,org:widget.org,order:Map<String,dynamic>.from(row),onClose:()=>Navigator.of(c,rootNavigator:true).pop()))));
+            if(mounted)await load();
+          },icon:const Icon(Icons.receipt_long_outlined),label:Text(tr(c,'Open linked claims','عرض المستخلصات المرتبطة'))),
+        ],
         Text(tr(c,'As of ${data!['as_of']}','بتاريخ ${data!['as_of']}'),style:theme.textTheme.labelSmall),
       ])),
     ])));
@@ -1331,4 +1338,253 @@ class _ContractOrdersState extends State<_ContractOrders>{
     Expanded(child:ListView(children:[if(!busy&&!failed&&rows.isEmpty)Text(tr(c,'No linked orders','لا توجد تكليفات مرتبطة')),for(final r in rows)ListTile(title:Text('${r['number']} · ${r['title']}'),subtitle:Text('${_displayMoney(r['current_value'])} ${r['currency']} · ${_poStatus(c,r['status'])}'),onTap:()async{await showDialog<void>(context:c,builder:(_)=>_PoDetail(api:widget.api,token:widget.token,org:widget.org,id:r['id'] as String));if(mounted)await load();})])),
     Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي')))]),
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
+}
+
+
+class ClaimsPage extends ConsumerWidget{
+  const ClaimsPage({super.key,required this.onNavigate});
+  final ValueChanged<int> onNavigate;
+  @override
+  Widget build(BuildContext c,WidgetRef ref){
+    final session=ref.watch(sessionProvider).session;
+    final workspace=ref.watch(selectedWorkspaceProvider);
+    if(session==null||workspace==null||workspace.role!='owner')return ListView(padding:const EdgeInsets.all(24),children:[
+      SignalPageHeading(path:tr(c,'WORKSPACE / CLAIMS','مساحة العمل / المستخلصات'),title:tr(c,'Claims','المستخلصات'),subtitle:workspace?.name??''),
+      SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(workspace==null?tr(c,'Choose a company first','اختر شركة أولًا'):tr(c,'Available to company owners','متاح لمالك الشركة')),
+        if(workspace==null)TextButton(onPressed:()=>onNavigate(3),child:Text(tr(c,'Choose company','اختيار الشركة'))),
+      ])),
+    ]);
+    return _ClaimsRegister(key:ValueKey((session,workspace.id)),api:ref.watch(contractsApiProvider),token:session.token,org:workspace.id);
+  }
+}
+
+String _claimStatus(BuildContext c,Object? status)=>tr(c,const {'draft':'Draft','issued':'Issued','approved':'Approved','cancelled':'Cancelled'}[status]??'Unknown',const {'draft':'مسودة','issued':'صادر','approved':'معتمد','cancelled':'ملغى'}[status]??'غير محدد');
+String _claimAlert(BuildContext c,String code){
+  const en={'po_not_issued':'Parent order not issued','future_claim_date':'Future claim date','claim_document_missing':'Claim document missing','tax_split_missing':'Tax split missing','period_before_po':'Work period starts before order','period_after_po':'Work period ends after order','claim_incomparable':'Amounts cannot be compared','claim_overrun':'Work-order value exceeded','claim_near_limit':'At least 90% of order value','claim_early_warning':'At least 80% of order value'};
+  const ar={'po_not_issued':'أمر التكليف غير صادر','future_claim_date':'تاريخ المستخلص في المستقبل','claim_document_missing':'مستند المستخلص غير مربوط','tax_split_missing':'تفصيل الضريبة غير مسجل','period_before_po':'فترة الأعمال تبدأ قبل التكليف','period_after_po':'فترة الأعمال تنتهي بعد التكليف','claim_incomparable':'لا يمكن مقارنة القيم المالية','claim_overrun':'تجاوز قيمة أمر التكليف','claim_near_limit':'استهلاك 90% أو أكثر من قيمة التكليف','claim_early_warning':'استهلاك 80% أو أكثر من قيمة التكليف'};
+  return tr(c,en[code]??'Review required',ar[code]??'يحتاج مراجعة');
+}
+
+class _ClaimBalancePanel extends StatelessWidget{
+  const _ClaimBalancePanel({required this.metric});
+  final Map<String,dynamic> metric;
+  @override
+  Widget build(BuildContext c){
+    final theme=Theme.of(c);
+    final percent=double.tryParse(metric['percent']?.toString()??'');
+    final over=metric['overrun']==true;
+    return SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(tr(c,'Remaining order value','متبقي قيمة أمر التكليف')),
+      Text('${_displayMoney(metric['remaining_value'])} ${metric['currency']}',textDirection:TextDirection.ltr,style:theme.textTheme.headlineMedium?.copyWith(color:over?theme.colorScheme.error:theme.colorScheme.primary)),
+      if(percent!=null)...[const SizedBox(height:8),LinearProgressIndicator(value:(percent/100).clamp(0.0,1.0).toDouble(),color:over?theme.colorScheme.error:theme.colorScheme.primary),Text('${percent.toStringAsFixed(2)}%')],
+      const Divider(),
+      for(final x in [[tr(c,'Current PO value','قيمة أمر التكليف الحالية'),metric['order_value']],[tr(c,'Issued and approved claims','قيمة المستخلصات الصادرة والمعتمدة'),metric['effective_value']]])
+        Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(x[0].toString())),Text(_displayMoney(x[1]),textDirection:TextDirection.ltr)])),
+      Text('${_basisLabel(c,metric['amount_basis'] as String?)} · ${tr(c,'Drafts excluded','المسودات مستبعدة')}: ${metric['draft_count']}'),
+      if(metric['comparable']!=true)Text(tr(c,'The amount basis or tax split is missing or incompatible.','الأساس المالي أو تفاصيل الضريبة غير متاحة أو غير متوافقة.')),
+      if(over)Text(tr(c,'Recorded claims exceed the order value.','المستخلصات تتجاوز قيمة أمر التكليف.'),style:TextStyle(color:theme.colorScheme.error)),
+    ]));
+  }
+}
+
+class _ClaimsRegister extends StatefulWidget{
+  const _ClaimsRegister({super.key,required this.api,required this.token,required this.org,this.order,this.onClose});
+  final ContractsApi api;
+  final String token,org;
+  final Map<String,dynamic>? order;
+  final VoidCallback? onClose;
+  @override
+  State<_ClaimsRegister> createState()=>_ClaimsRegisterState();
+}
+class _ClaimsRegisterState extends State<_ClaimsRegister>{
+  final search=TextEditingController();
+  List<Map<String,dynamic>> rows=[];
+  int offset=0;
+  String query='';
+  bool busy=true,failed=false;
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){search.dispose();super.dispose();}
+  Future<void> load()async{
+    if(!mounted)return;
+    setState((){busy=true;failed=false;rows=[];});
+    try{
+      final result=await widget.api.list(widget.token,widget.org,'claims',query:{'q':query,'offset':'$offset','limit':'50',if(widget.order!=null)'work_order_id':widget.order!['id'].toString()});
+      if(mounted)setState(()=>rows=result);
+    }catch(_){if(mounted)setState(()=>failed=true);}finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> add()async{
+    if(busy)return;
+    final order=widget.order??await showDialog<Map<String,dynamic>>(context:context,builder:(_)=>_ClaimPoPicker(api:widget.api,token:widget.token,org:widget.org));
+    if(order==null||!mounted)return;
+    final saved=await showDialog<bool>(context:context,barrierDismissible:false,builder:(_)=>_ClaimEditor(api:widget.api,token:widget.token,org:widget.org,order:order));
+    if(mounted&&saved==true){offset=0;query='';search.clear();await load();}
+  }
+  @override
+  Widget build(BuildContext c){
+    final theme=Theme.of(c);
+    return ListView(padding:const EdgeInsets.all(24),children:[
+      Row(children:[Expanded(child:SignalPageHeading(path:tr(c,'WORKSPACE / CLAIMS','مساحة العمل / المستخلصات'),title:tr(c,'Claims','المستخلصات'),subtitle:widget.order?['number']?.toString()??tr(c,'Internal / sub-invoices','الفواتير الداخلية والفرعية'))),if(widget.onClose!=null)IconButton(onPressed:widget.onClose,icon:const Icon(Icons.close))]),
+      Wrap(spacing:8,runSpacing:8,children:[FilledButton.icon(onPressed:busy?null:add,icon:const Icon(Icons.add),label:Text(tr(c,'New claim','مستخلص جديد'))),OutlinedButton.icon(onPressed:busy?null:load,icon:const Icon(Icons.refresh),label:Text(tr(c,'Refresh','تحديث')))]),
+      const SizedBox(height:16),
+      TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Claim, PO or contract number','رقم المستخلص أو التكليف أو العقد'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.arrow_forward)))),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)Text(tr(c,'Unable to load claims. Refresh to retry.','تعذر تحميل المستخلصات. حدّث للمحاولة.')),
+      if(!busy&&!failed&&rows.isEmpty)SignalPanel(child:Text(tr(c,'No claims yet. Select the work order to begin.','لا توجد مستخلصات بعد. اختر أمر التكليف للبدء.'))),
+      const SizedBox(height:12),
+      for(final r in rows)Padding(padding:const EdgeInsets.only(bottom:10),child:Card(elevation:0,child:InkWell(onTap:()=>showDialog<void>(context:c,builder:(_)=>_ClaimDetail(row:r)),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Expanded(child:Text(r['number'].toString(),style:theme.textTheme.titleMedium)),Text(_claimStatus(c,r['status']))]),
+        Text('${r['po_number']} · ${r['contract_number']} · ${r['claim_date']}'),
+        Text([r['project'],r['scope_ar'],r['area_ar']].where((x)=>x!=null).join(' · ')),
+        const SizedBox(height:12),
+        Text(tr(c,'Including tax','شامل الضريبة'),style:theme.textTheme.labelSmall),
+        Text('${_displayMoney(r['gross_value'])} ${r['currency']}',style:theme.textTheme.headlineSmall?.copyWith(color:theme.colorScheme.primary),textDirection:TextDirection.ltr),
+        if(r['document_id']==null)Text(tr(c,'Document not linked','المستند غير مربوط'),style:theme.textTheme.bodySmall),
+      ]))))),
+      if(offset>0||rows.length==50)Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي')))]),
+    ]);
+  }
+}
+
+class _ClaimPoPicker extends StatefulWidget{
+  const _ClaimPoPicker({required this.api,required this.token,required this.org});
+  final ContractsApi api;
+  final String token,org;
+  @override
+  State<_ClaimPoPicker> createState()=>_ClaimPoPickerState();
+}
+class _ClaimPoPickerState extends State<_ClaimPoPicker>{
+  final search=TextEditingController();
+  List<Map<String,dynamic>> rows=[];
+  bool busy=true,failed=false;
+  int offset=0;
+  String query='';
+  @override
+  void initState(){super.initState();load();}
+  @override
+  void dispose(){search.dispose();super.dispose();}
+  Future<void> load()async{
+    setState((){busy=true;failed=false;rows=[];});
+    try{final result=await widget.api.list(widget.token,widget.org,'work-orders',query:{'q':query,'offset':'$offset','limit':'50'});if(mounted)setState(()=>rows=result);}
+    catch(_){if(mounted)setState(()=>failed=true);}finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Select work order','اختيار أمر التكليف')),content:SizedBox(width:480,height:360,child:Column(children:[
+    TextField(controller:search,enabled:!busy,onSubmitted:(_){query=search.text.trim();offset=0;load();},decoration:InputDecoration(hintText:tr(c,'PO, title or contract','التكليف أو العنوان أو العقد'),suffixIcon:IconButton(onPressed:busy?null:(){query=search.text.trim();offset=0;load();},icon:const Icon(Icons.search)))),
+    if(busy)const LinearProgressIndicator(),
+    if(failed)TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
+    Expanded(child:ListView(children:[for(final r in rows)ListTile(enabled:r['status']!='cancelled',title:Text('${r['number']} · ${r['title']}'),subtitle:Text('${r['contract_number']} · ${r['scope_ar']} · ${_poStatus(c,r['status'])}'),onTap:r['status']=='cancelled'?null:()=>Navigator.pop(c,r))])),
+    Wrap(children:[TextButton(onPressed:busy||offset==0?null:(){offset-=50;load();},child:Text(tr(c,'Previous','السابق'))),TextButton(onPressed:busy||rows.length<50?null:(){offset+=50;load();},child:Text(tr(c,'Next','التالي')))]),
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء')))]);
+}
+
+class _ClaimEditor extends StatefulWidget{
+  const _ClaimEditor({required this.api,required this.token,required this.org,required this.order});
+  final ContractsApi api;
+  final String token,org;
+  final Map<String,dynamic> order;
+  @override
+  State<_ClaimEditor> createState()=>_ClaimEditorState();
+}
+class _ClaimEditorState extends State<_ClaimEditor>{
+  final form=GlobalKey<FormState>();
+  final number=TextEditingController(),net=TextEditingController(),tax=TextEditingController(),gross=TextEditingController(),notes=TextEditingController(),reason=TextEditingController();
+  DateTime claimDate=DateTime.now();
+  DateTime? start,end;
+  Map<String,dynamic>? document,report;
+  Map<String,Object?>? reviewed;
+  String status='draft';
+  String? error;
+  bool busy=false,split=false,uncertain=false;
+  @override
+  void dispose(){for(final x in [number,net,tax,gross,notes,reason]){x.dispose();}super.dispose();}
+  String? date(DateTime? d)=>d?.toIso8601String().split('T').first;
+  String? amount(String? v)=>RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim()??'')?null:tr(context,'Invalid amount','مبلغ غير صحيح');
+  Future<void> pickDate(String key)async{
+    final d=await showDatePicker(context:context,initialDate:(key=='claim'?claimDate:key=='start'?start:end)??DateTime.now(),firstDate:DateTime(1900),lastDate:DateTime(2200));
+    if(mounted&&d!=null)setState((){if(key=='claim'){claimDate=d;}else if(key=='start'){start=d;}else{end=d;}});
+  }
+  Future<void> preview()async{
+    if(!form.currentState!.validate())return;
+    final body=<String,Object?>{'work_order_id':widget.order['id'],'number':number.text.trim(),'claim_date':date(claimDate),'period_start':date(start),'period_end':date(end),'net_value':split?net.text.trim():null,'tax_value':split?tax.text.trim():null,'gross_value':gross.text.trim(),'status':status,'document_id':document?['id'],'notes':notes.text.trim().isEmpty?null:notes.text.trim()};
+    setState((){busy=true;error=null;});
+    try{
+      final r=await widget.api.request(widget.token,widget.org,'claims/preview',body:body,post:true) as Map<String,dynamic>;
+      if(mounted)setState((){reviewed=body;report=r;});
+    }catch(e){if(mounted)setState(()=>error=e is ContractFailure&&e.status==422?tr(context,'Check amounts: before-tax value plus tax must equal total, and work-period dates must be valid.','راجع القيم: قبل الضريبة + الضريبة = الإجمالي، وتحقق من تواريخ الفترة.'):tr(context,'Could not review. Check the record and connection.','تعذرت المراجعة. تحقق من البيانات والاتصال.'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
+  Future<void> save()async{
+    if(busy||report==null||reviewed==null)return;
+    setState((){busy=true;error=null;});
+    try{
+      await widget.api.request(widget.token,widget.org,'claims',body:{...reviewed!,'review_token':report!['review_token'],'review_reason':reason.text.trim().isEmpty?null:reason.text.trim()},post:true);
+      if(mounted)Navigator.pop(context,true);
+    }catch(e){
+      if(mounted)setState((){
+        report=null;reviewed=null;
+        uncertain=!(e is ContractFailure&&[401,404,409,422].contains(e.status));
+        error=uncertain?tr(context,'Save outcome is uncertain. Close and refresh the register before retrying.','نتيجة الحفظ غير مؤكدة. أغلق وحدّث القائمة قبل إعادة المحاولة.'):tr(context,'Save rejected. Review again; data may have changed or the number is duplicated.','رُفض الحفظ. أعد المراجعة؛ قد تكون البيانات تغيرت أو الرقم مكررًا.');
+      });
+    }finally{if(mounted)setState(()=>busy=false);}
+  }
+  @override
+  Widget build(BuildContext c){
+    final r=report;
+    final requires=r!=null&&r['requires_review']==true&&status=='issued';
+    final blocked=r!=null&&(r['duplicate']==true||(status=='issued'&&r['can_issue']!=true));
+    final theme=Theme.of(c);
+    return PopScope(canPop:!busy,child:AlertDialog(title:Text(r==null?tr(c,'New claim','مستخلص جديد'):tr(c,'Claim financial review','مراجعة المستخلص ماليًا')),content:SizedBox(width:540,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+      SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(tr(c,'Parent work order','أمر التكليف التابع له')),
+        Text('${widget.order['number']} · ${widget.order['title']}',style:theme.textTheme.titleMedium),
+        Text([widget.order['contract_number'],widget.order['client_name'],widget.order['scope_ar'],widget.order['area_ar'],widget.order['project']].where((v)=>v!=null).join(' · ')),
+      ])),
+      if(busy)const LinearProgressIndicator(),
+      if(error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
+      if(r==null)Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        TextFormField(controller:number,enabled:!busy,maxLength:160,decoration:InputDecoration(labelText:tr(c,'Claim code','رقم المستخلص')),validator:(v)=>v==null||v.trim().isEmpty?tr(c,'Required','مطلوب'):null),
+        DropdownButtonFormField<String>(value:status,items:[for(final x in ['draft','issued'])DropdownMenuItem(value:x,child:Text(_claimStatus(c,x)))],onChanged:busy?null:(v)=>setState(()=>status=v!)),
+        Wrap(spacing:8,children:[OutlinedButton(onPressed:busy?null:()=>pickDate('claim'),child:Text(tr(c,'Claim: ${date(claimDate)}','المستخلص: ${date(claimDate)}'))),OutlinedButton(onPressed:busy?null:()=>pickDate('start'),child:Text(date(start)??tr(c,'Period start','بداية الفترة'))),OutlinedButton(onPressed:busy?null:()=>pickDate('end'),child:Text(date(end)??tr(c,'Period end','نهاية الفترة')))]),
+        TextFormField(controller:gross,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Total including tax','المبلغ شامل الضريبة'))),
+        SwitchListTile(contentPadding:EdgeInsets.zero,value:split,onChanged:busy?null:(v)=>setState(()=>split=v),title:Text(tr(c,'Tax split available','تفاصيل الضريبة متاحة'))),
+        if(split)...[
+          TextFormField(controller:net,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Before tax','قبل الضريبة'))),
+          TextFormField(controller:tax,enabled:!busy,validator:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr(c,'Tax amount','قيمة الضريبة'))),
+        ],
+        OutlinedButton.icon(onPressed:busy?null:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>document=x);},icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Link claim PDF/image/Excel','ربط صورة المستخلص أو PDF أو Excel'))),
+        if(document!=null)TextButton(onPressed:busy?null:()=>setState(()=>document=null),child:Text(tr(c,'Remove attachment','إزالة المرفق'))),
+        TextField(controller:notes,enabled:!busy,maxLength:4000,maxLines:2,decoration:InputDecoration(labelText:tr(c,'Notes','ملاحظات'))),
+      ]))else...[
+        const SizedBox(height:12),
+        Text(tr(c,'If this claim is issued','في حالة إصدار هذا المستخلص'),style:theme.textTheme.titleMedium),
+        Text(tr(c,'Previous effective claims','المستخلصات السابقة المحتسبة')+': '+_displayMoney(r['before']['effective_value'])),
+        _ClaimBalancePanel(metric:Map<String,dynamic>.from(r['after'] as Map)),
+        if(r['duplicate']==true)Text(tr(c,'Duplicate claim code within this work order','رقم المستخلص مكرر داخل أمر التكليف'),style:TextStyle(color:theme.colorScheme.error)),
+        for(final a in r['alerts'] as List)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.warning_amber_rounded,color:a['severity']=='high'?theme.colorScheme.error:theme.colorScheme.tertiary),title:Text(_claimAlert(c,a['code'].toString()))),
+        if(requires)TextField(controller:reason,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_)=>setState((){}),decoration:InputDecoration(labelText:tr(c,'Reason for recording despite warnings','سبب التسجيل رغم التنبيهات'))),
+        Text(tr(c,'Item overrun and allowance analysis are not yet available. This is a financial-value review only.','تحليل تجاوز البنود والعلاوات غير متاح بعد. هذه مراجعة للقيمة المالية فقط.'),style:theme.textTheme.bodySmall),
+      ],
+    ]))),actions:[
+      TextButton(onPressed:busy?null:()=>Navigator.pop(c,uncertain),child:Text(tr(c,'Close','إغلاق'))),
+      if(r!=null)TextButton(onPressed:busy?null:()=>setState((){report=null;reviewed=null;}),child:Text(tr(c,'Edit inputs','تعديل البيانات'))),
+      if(!uncertain)FilledButton(onPressed:busy||blocked||(requires&&reason.text.trim().isEmpty)?null:r==null?preview:save,child:Text(r==null?tr(c,'Review','مراجعة'):tr(c,'Confirm record','تأكيد التسجيل'))),
+    ]));
+  }
+}
+class _ClaimDetail extends StatelessWidget{
+  const _ClaimDetail({required this.row});
+  final Map<String,dynamic> row;
+  @override
+  Widget build(BuildContext c)=>AlertDialog(title:Text(tr(c,'Claim details','تفاصيل المستخلص')+' · '+row['number'].toString()),content:SizedBox(width:500,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+    Text('${_displayMoney(row['gross_value'])} ${row['currency']}',style:Theme.of(c).textTheme.headlineMedium,textDirection:TextDirection.ltr),
+    Text(tr(c,'Including tax','شامل الضريبة')),
+    for(final x in [[tr(c,'Before tax','قبل الضريبة'),_displayMoney(row['net_value'])],[tr(c,'Tax','الضريبة'),_displayMoney(row['tax_value'])],[tr(c,'Status','الحالة'),_claimStatus(c,row['status'])],[tr(c,'Work order','أمر التكليف'),row['po_number']],[tr(c,'Contract','العقد'),row['contract_number']],[tr(c,'Client','العميل'),row['client_name']],[tr(c,'Scope','النطاق'),row['scope_ar']],[tr(c,'Area','المنطقة'),row['area_ar']],[tr(c,'Project','المشروع'),row['project']],[tr(c,'Site','الموقع'),row['site']],[tr(c,'Date','التاريخ'),row['claim_date']],[tr(c,'Document','المستند'),row['document_name']]])
+      ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(x[0].toString()),subtitle:Text(x[1]?.toString()??'—')),
+    if(row['notes']!=null)Text(row['notes'].toString()),
+    if(row['review_reason']!=null)Text(row['review_reason'].toString()),
+    Text(tr(c,'Item and allowance analysis pending','تحليل البنود والعلاوات لم يُنفذ بعد')),
+  ]))),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Close','إغلاق')))]);
 }

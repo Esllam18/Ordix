@@ -32,6 +32,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     Icons.account_tree_outlined,
     Icons.assignment_outlined,
     Icons.playlist_add_check_outlined,
+    Icons.receipt_long_outlined,
   ];
   static const mobileSections = [0, 3, 5, 4, 2];
 
@@ -49,7 +50,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
     final session = ref.watch(sessionProvider);
     final nav = theme.extension<SignalNavigation>()!;
     final activeWorkspace = ref.watch(selectedWorkspaceProvider);
-    final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav, Copy.team, Copy.documents, Copy.businessScopes, Copy.businessContracts, Copy.businessWorkOrders]
+    final labels = [Copy.overview, Copy.system, Copy.settings, Copy.workspacesNav, Copy.team, Copy.documents, Copy.businessScopes, Copy.businessContracts, Copy.businessWorkOrders, Copy.businessClaims]
         .map((label) => label.of(context)).toList();
     final page = switch (section) {
       0 => StatusPage(onNavigate: (value) => setState(() => section = value)),
@@ -60,7 +61,8 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
       5 => const DocumentsPage(),
       6 => ContractsPage(showScopes: true, onNavigate: (value) => setState(() => section = value)),
       7 => ContractsPage(showScopes: false, onNavigate: (value) => setState(() => section = value)),
-      _ => WorkOrdersPage(onNavigate: (value) => setState(() => section = value)),
+      8 => WorkOrdersPage(onNavigate: (value) => setState(() => section = value)),
+      _ => ClaimsPage(onNavigate: (value) => setState(() => section = value)),
     };
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < OrdixBreakpoints.compact;
@@ -94,6 +96,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                   PopupMenuItem(value: 6, child: Text(Copy.businessScopes.of(context))),
                   PopupMenuItem(value: 7, child: Text(Copy.businessContracts.of(context))),
                   PopupMenuItem(value: 8, child: Text(Copy.businessWorkOrders.of(context))),
+                  PopupMenuItem(value: 9, child: Text(Copy.businessClaims.of(context))),
                   PopupMenuItem(value: 1, child: Text(Copy.system.of(context))),
                   PopupMenuItem(value: 0, child: Text(Copy.overview.of(context))),
                 ],
@@ -151,7 +154,7 @@ class _WorkspaceShellState extends ConsumerState<WorkspaceShell> {
                                 color: nav.foreground, fontWeight: FontWeight.w700)),
                           ),
                         const SizedBox(height: 16),
-                        for (final i in [0, 3, 6, 7, 8, 5, 4, 2, 1]) ...[
+                        for (final i in [0, 3, 6, 7, 8, 9, 5, 4, 2, 1]) ...[
                           if (expanded && (i == 0 || i == 2))
                             Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 12, 6),
                               child: Text((i == 0 ? Copy.navigationWork : Copy.navigationAdmin).of(context),
@@ -219,7 +222,7 @@ class _NavigationSearchState extends State<_NavigationSearch> {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [0, 3, 6, 7, 8, 5, 4, 2, 1].where((i) =>
+    final entries = [0, 3, 6, 7, 8, 9, 5, 4, 2, 1].where((i) =>
       widget.labels[i].toLowerCase().contains(query.trim().toLowerCase())).toList();
     return AlertDialog(
       title: Text(Copy.quickNavigation.of(context)),
