@@ -12,6 +12,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   http: ^1.2.2
   web: ^1.1.1
+  file_picker: 10.3.10
   shared_preferences: ^2.5.3
   ordix_design_system:
     path: ../../packages/design_system

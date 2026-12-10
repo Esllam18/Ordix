@@ -1,6 +1,23 @@
 import 'package:flutter/widgets.dart';
 
 enum Copy {
+  documents('Documents', 'المستندات'),
+  documentsPath('WORKSPACE / DOCUMENTS', 'مساحة العمل / المستندات'),
+  documentsHint('Private company files.', 'ملفات الشركة الخاصة.'),
+  documentOwnerOnly('Document access is currently limited to the owner.', 'الوصول للمستندات متاح لمالك الشركة حاليًا.'),
+  uploadDocument('Upload file', 'رفع ملف'),
+  downloadDocument('Download file', 'تحميل الملف'),
+  documentLimits('PDF, PNG, JPEG · up to 10 MiB', 'PDF وPNG وJPEG · حتى 10 ميجابايت'),
+  documentsEmpty('No documents yet', 'لا توجد مستندات بعد'),
+  documentsEmptyHint('Upload a file to start your private document register.', 'ارفع ملفًا لبدء سجل المستندات الخاص بالشركة.'),
+  documentDenied('Document not found or access changed. Refresh the list.', 'المستند غير موجود أو تغيرت صلاحية الوصول. حدّث القائمة.'),
+  documentInvalid('Choose a supported file within the size limit.', 'اختر ملفًا مدعومًا ضمن الحجم المسموح.'),
+  documentFailed('File operation failed. Refresh before retrying.', 'تعذرت عملية الملف. حدّث القائمة قبل إعادة المحاولة.'),
+  documentSize('Size', 'الحجم'),
+  documentDate('Uploaded', 'تاريخ الرفع'),
+  eventDocumentUploaded('Document uploaded', 'تم رفع مستند'),
+  eventDocument('Document', 'المستند'),
+
   team('Team', 'الفريق'),
   teamPath('WORKSPACE / TEAM', 'مساحة العمل / الفريق'),
   teamHint('Manage access to your organization.', 'إدارة الوصول إلى شركتك.'),

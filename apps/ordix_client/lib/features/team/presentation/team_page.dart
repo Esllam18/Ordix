@@ -167,11 +167,12 @@ class _TeamContentState extends ConsumerState<_TeamContent> {
                     'member.added' => Copy.eventAdded,
                     'member.disabled' => Copy.eventDisabled,
                     'member.enabled' => Copy.eventEnabled,
+                    'document.uploaded' => Copy.eventDocumentUploaded,
                     _ => Copy.auditTab,
                   }).of(context), style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   Text('${Copy.eventActor.of(context)}: ${event.actor}'),
-                  Text('${Copy.eventTarget.of(context)}: ${event.target}'),
+                  Text('${(event.action == 'document.uploaded' ? Copy.eventDocument : Copy.eventTarget).of(context)}: ${event.target}'),
                   Text(MaterialLocalizations.of(context).formatMediumDate(event.time.toLocal()) +
                     ' · ' + MaterialLocalizations.of(context).formatTimeOfDay(
                       TimeOfDay.fromDateTime(event.time.toLocal()))),
