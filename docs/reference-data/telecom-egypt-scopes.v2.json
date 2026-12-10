@@ -1,0 +1,473 @@
+{
+  "version": 2,
+  "research_date": "2026-12-10",
+  "client": "Telecom Egypt",
+  "status": "research_draft_not_official_exhaustive",
+  "notes": [
+    "Internal codes and display groups are ORDIX proposals, not client-issued codes or confirmed hierarchy.",
+    "Historical and tender-specific scopes may overlap. Preserve exact contract wording and avoid automatically treating a combined scope as a parent.",
+    "Do not auto-enable or seed production; verify against contract documentation first.",
+    "No verified match for the transcribed label راجي قبلي.",
+    "Additional numbered areas and grouping labels without public-source IDs are operator-review candidates, not certified Telecom Egypt units. Display groups are not a scope-containment policy. City, governorate, local area and exchange are separate concepts; do not infer a geographic exclusion from mismatched labels."
+  ],
+  "sources": {
+    "T26": {
+      "ref": "4/2026/232",
+      "sector": "Transmission routes",
+      "url": "https://hotinformation.news/الشركة-المصرية-للاتصالات-16/"
+    },
+    "M26": {
+      "ref": "3/2026/232",
+      "sector": "Transmission maintenance",
+      "url": "https://arabtender.com/tenders/7-نطاقات-جديدة-من-المصرية-للاتصالات-لت/"
+    },
+    "D26": {
+      "sector": "Network implementation",
+      "url": "https://bid-book.com/archive/tender/90906-تنفيذ-عملية-ابرام-اتفاقية-اطارية-لتنفيذ-اعمال-اعادة-الشئ-لاصله-بقطاع-تنفيذ-شبكات-وسط-وغرب-الدلتا"
+    },
+    "E25": {
+      "ref": "422/2025/58,59,60",
+      "sector": "FTTH",
+      "url": "https://www.scribd.com/document/879552740/"
+    },
+    "C25": {
+      "ref": "84–88/2025/412",
+      "sector": "Engineering consulting",
+      "url": "https://bid-book.com/archive/tender/69811-تنفيذ-عملية-شبكات-الالياف-الضوئية-داخل-المجتمعات-العمرانية-المغلقة"
+    },
+    "H15": {
+      "sector": "Historical network upgrade areas (2015)",
+      "url": "https://www.almasryalyoum.com/news/details/723810"
+    },
+    "H15b": {
+      "sector": "Historical network upgrade areas (2015)",
+      "url": "https://www.elwatannews.com/news/details/674815"
+    },
+    "M25": {
+      "ref": "3/2025/232",
+      "sector": "Transmission maintenance",
+      "url": "https://tenderseg.com/مناقصة-عامة-عن-عملية-لتنفيذ-اعمال-لصيانة-شبكات-تراسل-علي-مستوى-النطاقين"
+    },
+    "CAI26": {
+      "ref": "58–62/2026/422",
+      "sector": "Network implementation / reinstatement",
+      "url": "https://arabtender.com/tenders/6-نطاقات-جديدة-مناقصة-المصرية-للاتصا/"
+    }
+  },
+  "scopes": [
+    {
+      "code": "CAIRO",
+      "name_ar": "القاهرة",
+      "name_en": "Cairo",
+      "display_group": "Cairo",
+      "source_ids": [
+        "T26",
+        "C25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "E_CAIRO",
+      "name_ar": "شرق القاهرة",
+      "name_en": "East Cairo",
+      "display_group": "Cairo",
+      "source_ids": [
+        "M26",
+        "H15b"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_CAIRO",
+      "name_ar": "غرب القاهرة",
+      "name_en": "West Cairo",
+      "display_group": "Cairo",
+      "source_ids": [
+        "M26",
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "NEW_CAIRO",
+      "name_ar": "القاهرة الجديدة",
+      "name_en": "New Cairo",
+      "display_group": "Cairo",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "NAC",
+      "name_ar": "العاصمة الإدارية الجديدة",
+      "name_en": "New Administrative Capital",
+      "display_group": "Cairo",
+      "source_ids": [
+        "M26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "GIZA",
+      "name_ar": "الجيزة",
+      "name_en": "Giza",
+      "display_group": "Cairo",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "GIZA_OCT",
+      "name_ar": "الجيزة وأكتوبر",
+      "name_en": "Giza and October",
+      "display_group": "Cairo",
+      "source_ids": [
+        "C25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "E_DELTA",
+      "name_ar": "شرق الدلتا",
+      "name_en": "East Delta",
+      "display_group": "Delta",
+      "source_ids": [
+        "H15",
+        "E25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "E_DELTA_2",
+      "name_ar": "شرق الدلتا 2",
+      "name_en": "East Delta 2",
+      "display_group": "Delta",
+      "source_ids": [
+        "E25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "C_DELTA",
+      "name_ar": "وسط الدلتا",
+      "name_en": "Central Delta",
+      "display_group": "Delta",
+      "source_ids": [
+        "D26",
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_DELTA",
+      "name_ar": "غرب الدلتا",
+      "name_en": "West Delta",
+      "display_group": "Delta",
+      "source_ids": [
+        "D26",
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "EC_DELTA",
+      "name_ar": "شرق ووسط الدلتا",
+      "name_en": "East and Central Delta",
+      "display_group": "Delta",
+      "source_ids": [
+        "M25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "ALEX",
+      "name_ar": "الإسكندرية",
+      "name_en": "Alexandria",
+      "display_group": "North Coast",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "N_COAST",
+      "name_ar": "الساحل الشمالي",
+      "name_en": "North Coast",
+      "display_group": "North Coast",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "BAHARI_ALEX_COAST",
+      "name_ar": "بحري والإسكندرية والساحل الشمالي",
+      "name_en": "Lower Egypt, Alexandria and North Coast",
+      "display_group": "North Coast",
+      "source_ids": [
+        "T26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_DELTA_ALEX_COAST",
+      "name_ar": "غرب الدلتا والإسكندرية والساحل الشمالي",
+      "name_en": "West Delta, Alexandria and North Coast",
+      "display_group": "North Coast",
+      "source_ids": [
+        "M25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "UPPER",
+      "name_ar": "قبلي",
+      "name_en": "Upper Egypt",
+      "display_group": "Upper Egypt",
+      "source_ids": [
+        "T26",
+        "C25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "N_UPPER",
+      "name_ar": "شمال الصعيد",
+      "name_en": "North Upper Egypt",
+      "display_group": "Upper Egypt",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "C_UPPER",
+      "name_ar": "وسط الصعيد",
+      "name_en": "Central Upper Egypt",
+      "display_group": "Upper Egypt",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "S_UPPER",
+      "name_ar": "جنوب الصعيد",
+      "name_en": "South Upper Egypt",
+      "display_group": "Upper Egypt",
+      "source_ids": [
+        "M26",
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "NC_UPPER",
+      "name_ar": "شمال ووسط الصعيد",
+      "name_en": "North and Central Upper Egypt",
+      "display_group": "Upper Egypt",
+      "source_ids": [
+        "M26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "CANAL",
+      "name_ar": "مدن القناة",
+      "name_en": "Canal Cities",
+      "display_group": "Canal and Sinai",
+      "source_ids": [
+        "T26",
+        "M26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "ISMAILIA",
+      "name_ar": "الإسماعيلية",
+      "name_en": "Ismailia",
+      "display_group": "Canal and Sinai",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "SUEZ",
+      "name_ar": "السويس",
+      "name_en": "Suez",
+      "display_group": "Canal and Sinai",
+      "source_ids": [
+        "H15"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "SINAI_RED_SEA",
+      "name_ar": "سيناء والبحر الأحمر",
+      "name_en": "Sinai and Red Sea",
+      "display_group": "Canal and Sinai",
+      "source_ids": [
+        "T26",
+        "M26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "E_SECTORS",
+      "name_ar": "قطاعات المنطقة الشرقية",
+      "name_en": "Eastern Region Sectors",
+      "display_group": "Consulting",
+      "source_ids": [
+        "C25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_SECTORS",
+      "name_ar": "قطاعات المنطقة الغربية",
+      "name_en": "Western Region Sectors",
+      "display_group": "Consulting",
+      "source_ids": [
+        "C25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "QALYUBIA",
+      "name_ar": "القليوبية",
+      "name_en": "Qalyubia",
+      "display_group": "Delta",
+      "source_ids": [
+        "E25"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_CAIRO_2",
+      "name_ar": "غرب القاهرة – المنطقة الثانية",
+      "name_en": "West Cairo – Area 2",
+      "display_group": "Cairo",
+      "source_ids": [
+        "CAI26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_CAIRO_3",
+      "name_ar": "غرب القاهرة – المنطقة الثالثة",
+      "name_en": "West Cairo – Area 3",
+      "display_group": "Cairo",
+      "source_ids": [
+        "CAI26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "W_CAIRO_4",
+      "name_ar": "غرب القاهرة – المنطقة الرابعة",
+      "name_en": "West Cairo – Area 4",
+      "display_group": "Cairo",
+      "source_ids": [
+        "CAI26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "E_CAIRO_2",
+      "name_ar": "شرق القاهرة – المنطقة الثانية",
+      "name_en": "East Cairo – Area 2",
+      "display_group": "Cairo",
+      "source_ids": [
+        "CAI26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "NEW_CAIRO_1",
+      "name_ar": "القاهرة الجديدة – المنطقة الأولى",
+      "name_en": "New Cairo – Area 1",
+      "display_group": "Cairo",
+      "source_ids": [
+        "CAI26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "GIZA_1",
+      "name_ar": "الجيزة – المنطقة الأولى",
+      "name_en": "Giza – Area 1",
+      "display_group": "Cairo",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "GIZA_2",
+      "name_ar": "الجيزة – المنطقة الثانية",
+      "name_en": "Giza – Area 2",
+      "display_group": "Cairo",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "GIZA_3",
+      "name_ar": "الجيزة – المنطقة الثالثة",
+      "name_en": "Giza – Area 3",
+      "display_group": "Cairo",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "OCTOBER",
+      "name_ar": "أكتوبر",
+      "name_en": "October",
+      "display_group": "Cairo",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "CANAL_RED_SEA",
+      "name_ar": "مدن القناة والبحر الأحمر",
+      "name_en": "Canal Cities and Red Sea",
+      "display_group": "Canal and Sinai",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "DELTA",
+      "name_ar": "الدلتا",
+      "name_en": "Delta",
+      "display_group": "Delta",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "BAHARI",
+      "name_ar": "بحري",
+      "name_en": "Lower Egypt",
+      "display_group": "Delta",
+      "source_ids": [],
+      "status": "candidate"
+    },
+    {
+      "code": "CW_DELTA",
+      "name_ar": "وسط وغرب الدلتا",
+      "name_en": "Central and West Delta",
+      "display_group": "Delta",
+      "source_ids": [
+        "D26"
+      ],
+      "status": "candidate"
+    },
+    {
+      "code": "EW_CAIRO",
+      "name_ar": "شرق وغرب القاهرة",
+      "name_en": "East and West Cairo",
+      "display_group": "Cairo",
+      "source_ids": [],
+      "status": "candidate"
+    }
+  ]
+}
