@@ -136,7 +136,7 @@ class _RegisterState extends ConsumerState<_Register> {
 
   Future<void> openContract(Map<String,dynamic> row) async {
     await showDialog<void>(context: context, builder: (context) =>
-      _ContractDetail(api: api, token: token, org: org, id: row['id'] as String));
+      _ContractDetail(api: api, token: token, org: org, id: row['id'] as String, scopes: scopes.where((s)=>s['active']==true).toList()));
     if (current) await load();
   }
 
@@ -243,7 +243,8 @@ class _ScopeFormState extends State<_ScopeForm> {
 }
 
 class _ContractForm extends StatefulWidget {
-  const _ContractForm({required this.scopes, required this.api, required this.token, required this.org, this.initialScope});
+  const _ContractForm({required this.scopes, required this.api, required this.token, required this.org, this.initialScope, this.existing});
+  final Map<String,dynamic>? existing;
   final List<Map<String,dynamic>> scopes;
   final ContractsApi api;
   final String token, org;
@@ -260,13 +261,79 @@ class _ContractFormState extends State<_ContractForm> {
   String basis = 'unknown', status = 'unknown', durationUnit = 'months';
   String? scope, document, documentName, boq, boqName;
   DateTime? start, end, acceptance;
+  final reason=TextEditingController();
+  final additional=<String>{};
+  String convention='unknown';
+  bool get editing=>widget.existing!=null;
   @override
-  void initState() { super.initState(); scope = widget.scopes.any((s) => s['id'] == widget.initialScope) ? widget.initialScope : null; }
+  void initState() {
+    super.initState();
+    scope = widget.scopes.any((s) => s['id'] == widget.initialScope) ? widget.initialScope : null;
+    if(!editing)return;
+    final row=widget.existing!['contract'] as Map;
+    scope=row['scope_id'] as String;
+    number.text=row['contract_number'].toString();
+    name.text=row['name']?.toString()??'';
+    client.text=row['client_name']?.toString()??'';
+    sector.text=row['sector']?.toString()??'';
+    project.text=row['project_type']?.toString()??'';
+    description.text=row['description']?.toString()??'';
+    duration.text=row['duration']?.toString()??'';
+    durationUnit=row['duration_unit']?.toString()??'months';
+    status=row['status']?.toString()??'unknown';
+    convention=row['end_convention']?.toString()??'unknown';
+    start=DateTime.tryParse(row['start_date']?.toString()??'');
+    end=DateTime.tryParse(row['end_date']?.toString()??'');
+    acceptance=DateTime.tryParse(row['acceptance_date']?.toString()??'');
+    additional.addAll((widget.existing!['coverage'] as List).map((r)=>r['id'] as String));
+  }
+
+  Future<void> chooseCoverage() async {
+    final choices=widget.scopes.where((r)=>r['id']!=scope).toList();
+    final picked=await showDialog<Set<String>>(context:context,builder:(_)=>_CoveragePicker(scopes:choices,selected:additional));
+    if(mounted&&picked!=null)setState((){additional..clear()..addAll(picked);});
+  }
+
+  DateTime? get suggestedEnd {
+    final n=int.tryParse(duration.text.trim());
+    final first=start;
+    if(n==null||n<1||n>36500||first==null||convention=='unknown')return null;
+    final utc=DateTime.utc(first.year,first.month,first.day);
+    DateTime candidate;
+    if(durationUnit=='days'){
+      candidate=utc.add(Duration(days:n));
+    }else{
+      final target=DateTime.utc(first.year,first.month+(durationUnit=='years'?n*12:n),1);
+      final last=DateTime.utc(target.year,target.month+1,0).day;
+      candidate=DateTime.utc(target.year,target.month,first.day>last?last:first.day);
+    }
+    if(convention=='inclusive')candidate=candidate.subtract(const Duration(days:1));
+    if(candidate.year<1900||candidate.year>2200)return null;
+    return DateTime(candidate.year,candidate.month,candidate.day);
+  }
+
+  void submit(){
+    if(!form.currentState!.validate()||(start!=null&&end!=null&&end!.isBefore(start!)))return;
+    final common=<String,Object?>{
+      'name':name.text.trim().isEmpty?null:name.text.trim(),'client_name':client.text.trim().isEmpty?null:client.text.trim(),
+      'sector':sector.text.trim().isEmpty?null:sector.text.trim(),'project_type':project.text.trim().isEmpty?null:project.text.trim(),
+      'status':status,'description':description.text.trim(),'acceptance_date':date(acceptance),'start_date':date(start),'end_date':date(end),
+      'duration':int.tryParse(duration.text.trim()),'duration_unit':duration.text.trim().isEmpty?null:durationUnit,
+      'end_convention':convention,'additional_scope_ids':additional.toList(),
+    };
+    if(editing){
+      Navigator.pop(context,{...common,'expected_revision':widget.existing!['contract']['metadata_revision'],'reason':reason.text.trim()});
+    }else{
+      Navigator.pop(context,{...common,'scope_id':scope,'contract_number':number.text.trim(),'contract_value':value.text.trim(),'currency':currency.text,
+        'document_id':document,'original_value':original.text.trim().isEmpty?null:original.text.trim(),'amount_basis':basis,'boq_document_id':boq});
+    }
+  }
   @override
-  void dispose() { for (final c in [number,name,value,currency,original,sector,project,description,duration,client]) { c.dispose(); } super.dispose(); }
+  void dispose() { for (final c in [number,name,value,currency,original,sector,project,description,duration,client,reason]) { c.dispose(); } super.dispose(); }
   String scopeName(String id) {
-    final item = widget.scopes.firstWhere((r) => r['id'] == id);
-    return tr(context, (item['name_en'] ?? item['name_ar']).toString(), item['name_ar'].toString());
+    for(final item in widget.scopes){if(item['id']==id)return tr(context,(item['name_en']??item['name_ar']).toString(),item['name_ar'].toString());}
+    final row=widget.existing?['contract'] as Map?;
+    return row!=null&&row['scope_id']==id?tr(context,(row['scope_en']??row['scope_ar']).toString(),row['scope_ar'].toString()):id;
   }
   String? requiredField(String? v) => v == null || v.trim().isEmpty ? tr(context,'Required','مطلوب') : null;
   String? money(String? v) => RegExp(r'^\d{1,16}(\.\d{1,4})?$').hasMatch(v?.trim() ?? '') ? null : tr(context,'Use a nonnegative amount, up to 4 decimals','أدخل مبلغًا غير سالب وحتى 4 منازل عشرية');
@@ -294,18 +361,18 @@ class _ContractFormState extends State<_ContractForm> {
   }
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr(context, 'New contract', 'إضافة عقد')),
-    content: SizedBox(width: 460, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextFormField(controller: number, onChanged: (_) => setState(() {}), maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
+    title: Text(editing?tr(context,'Edit contract details','تعديل بيانات العقد'):tr(context, 'New contract', 'إضافة عقد')),
+    content: SizedBox(width: 520, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextFormField(controller: number, readOnly: editing, onChanged: (_) => setState(() {}), maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
       FormField<String>(
         initialValue: scope,
         validator: requiredField,
         builder: (field) => InputDecorator(
           decoration: InputDecoration(labelText: tr(context,'Scope','النطاق'), errorText: field.errorText),
           child: InkWell(
-            onTap: () async {
+            onTap: editing?null:() async {
               final picked = await showDialog<String>(context: context, builder: (context) => _ScopeSearch(scopes: widget.scopes));
-              if (mounted && picked != null) { setState(() => scope = picked); field.didChange(picked); }
+              if (mounted && picked != null) { setState(() {scope = picked;additional.remove(picked);}); field.didChange(picked); }
             },
             child: Row(children: [
               Expanded(child: Text(scope == null ? tr(context,'Select scope','اختيار النطاق') : scopeName(scope!))),
@@ -315,13 +382,18 @@ class _ContractFormState extends State<_ContractForm> {
         ),
       ),
       const SizedBox(height: 12),
+      OutlinedButton.icon(onPressed:scope==null?null:chooseCoverage,icon:const Icon(Icons.account_tree_outlined),
+        label:Text(tr(context,'Additional coverage (${additional.length})','نطاقات ومناطق إضافية (${additional.length})'))),
+      if(additional.isNotEmpty) Wrap(spacing:6,runSpacing:4,children:[for(final id in additional) Chip(label:Text(scopeName(id)),onDeleted:()=>setState(()=>additional.remove(id)))]),
+      Text(tr(context,'Coverage is explicit, not inferred from geography.','التغطية محددة حسب العقد، ولا تُفترض من التقسيم الجغرافي.'),style:Theme.of(context).textTheme.bodySmall),
       TextFormField(controller: name, maxLength: 240, decoration: InputDecoration(labelText: tr(context,'Contract name (optional)','اسم العقد (اختياري)'))),
-      TextFormField(controller: client, maxLength: 200, decoration: InputDecoration(labelText: tr(context,'Client','العميل')), validator: requiredField),
+      TextFormField(controller: client, maxLength: 200, decoration: InputDecoration(labelText: tr(context,'Client','العميل')), validator: editing?null:requiredField),
       TextFormField(controller: sector, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Contracting sector','قطاع التعاقد'))),
       if (sectorHint != null) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
         onPressed: () => setState(() => sector.text = tr(context,sectorHint!, const {'Planning / networks':'التخطيط والشبكات','Network implementation':'تنفيذ الشبكات','Power':'الباور','Engineering consulting':'الاستشارات الهندسية'}[sectorHint] ?? sectorHint!)),
         icon: const Icon(Icons.auto_awesome, size: 16), label: Text(tr(context,'Use suggested sector (verify)','استخدم القطاع المقترح بعد التحقق')))),
       TextFormField(controller: project, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Project type','نوع المشروع'))),
+      if(!editing)...[
       TextFormField(controller: original, validator: (v) => v == null || v.trim().isEmpty ? null : money(v), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context,'Original value (if known)','القيمة الأصلية إن كانت معروفة'))),
       TextFormField(controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Current approved value','القيمة الحالية المعتمدة'))),
       const SizedBox(height: 12),
@@ -329,28 +401,31 @@ class _ContractFormState extends State<_ContractForm> {
         validator: (v) => RegExp(r'^[A-Z]{3}$').hasMatch(v ?? '') ? null : tr(context,'Three-letter currency','رمز عملة من 3 أحرف'), decoration: InputDecoration(labelText: tr(context,'Currency','العملة'))),
       DropdownButtonFormField<String>(value: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
         items: [for (final k in ['unknown','before_tax','including_tax']) DropdownMenuItem(value:k, child:Text(_basisLabel(context,k)))], onChanged:(v) => setState(()=>basis=v!)),
+      ] else Text(tr(context,'Financial values are changed only through approved adjustments.','القيم المالية تتغير فقط من خلال التعديلات المعتمدة.')),
       DropdownButtonFormField<String>(value: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
         items: [for (final k in ['unknown','draft','active','suspended','completed','cancelled']) DropdownMenuItem(value:k, child:Text(_statusLabel(context,k)))], onChanged:(v) => setState(()=>status=v!)),
       const SizedBox(height: 12),
-      TextFormField(controller: duration, keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
+      TextFormField(controller: duration, onChanged:(_)=>setState((){}), keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
         validator:(v) { if(v==null || v.trim().isEmpty) return null; final n=int.tryParse(v); return n!=null && n>0 && n<=36500 ? null : tr(context,'Invalid duration','مدة غير صحيحة'); }),
       DropdownButtonFormField<String>(value:durationUnit, items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!)),
+      DropdownButtonFormField<String>(value:convention,decoration:InputDecoration(labelText:tr(context,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(context,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(context,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(context,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
       Wrap(spacing: 8, children: [
         OutlinedButton(onPressed: chooseAcceptance, child: Text(date(acceptance) ?? tr(context,'Acceptance date','تاريخ برقية القبول'))),
         OutlinedButton(onPressed: () => chooseDate(true), child: Text(date(start) ?? tr(context,'Start date','تاريخ البداية'))),
         OutlinedButton(onPressed: () => chooseDate(false), child: Text(date(end) ?? tr(context,'End date','تاريخ النهاية'))),
       ]),
+      if(suggestedEnd!=null) ListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,'Calculated end: ${date(suggestedEnd)}','النهاية المحسوبة: ${date(suggestedEnd)}')),subtitle:Text(tr(context,'Check against official contract dates','راجع التاريخ مع مستند العقد')),trailing:TextButton(onPressed:()=>setState(()=>end=suggestedEnd),child:Text(tr(context,'Use','استخدام')))),
       if (start != null && end != null && end!.isBefore(start!)) Text(tr(context,'End date precedes start date','تاريخ النهاية يسبق البداية'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if(!editing)...[
       OutlinedButton.icon(onPressed: () => chooseDocument(), icon: const Icon(Icons.attach_file), label: Text(documentName ?? tr(context,'Link existing document (optional)','ربط مستند موجود (اختياري)'))),
       if (document != null) TextButton(onPressed: () => setState(() {document = null; documentName = null;}), child: Text(tr(context,'Remove attachment','إزالة المرفق'))),
       OutlinedButton.icon(onPressed: () => chooseDocument(excel:true), icon:const Icon(Icons.table_chart_outlined), label:Text(boqName ?? tr(context,'Link rate sheet (XLSX)','ربط مقايسة Excel'))),
       if (boq != null) TextButton(onPressed:()=>setState((){boq=null;boqName=null;}),child:Text(tr(context,'Remove rate sheet','إزالة المقايسة'))),
+      ] else TextFormField(controller:reason,maxLength:2000,maxLines:2,decoration:InputDecoration(labelText:tr(context,'Reason for change','سبب التعديل')),validator:requiredField),
       TextFormField(controller:description,maxLength:4000,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Description','الوصف والملاحظات'))),
     ])))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context,'Cancel','إلغاء'))),
-      FilledButton(onPressed: () { if (form.currentState!.validate() && !(start != null && end != null && end!.isBefore(start!))) {
-        Navigator.pop(context, {'scope_id': scope, 'contract_number': number.text.trim(), 'name': name.text.trim(), 'contract_value': value.text.trim(), 'currency': currency.text, 'start_date': date(start), 'end_date': date(end), 'document_id': document,'client_name':client.text.trim(),'sector':sector.text.trim().isEmpty?null:sector.text.trim(),'project_type':project.text.trim().isEmpty?null:project.text.trim(),'original_value':original.text.trim().isEmpty?null:original.text.trim(),'amount_basis':basis,'status':status,'description':description.text.trim(),'acceptance_date':date(acceptance),'duration':int.tryParse(duration.text.trim()),'duration_unit':duration.text.trim().isEmpty?null:durationUnit,'boq_document_id':boq});
-      } }, child: Text(tr(context,'Save contract','حفظ العقد')))],
+      FilledButton(onPressed:submit,child:Text(editing?tr(context,'Save revision','حفظ التعديل'):tr(context,'Save contract','حفظ العقد')))],
   );
 }
 
@@ -461,7 +536,8 @@ class _ContractTile extends StatelessWidget {
 }
 
 class _ContractDetail extends StatefulWidget {
-  const _ContractDetail({required this.api,required this.token,required this.org,required this.id});
+  const _ContractDetail({required this.api,required this.token,required this.org,required this.id,required this.scopes});
+  final List<Map<String,dynamic>> scopes;
   final ContractsApi api;
   final String token,org,id;
   @override
@@ -480,6 +556,16 @@ class _ContractDetailState extends State<_ContractDetail> {
     } catch(_){if(mounted)setState(()=>failed=true);}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  Future<void> editDetails() async {
+    final body=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_ContractForm(scopes:widget.scopes,api:widget.api,token:widget.token,org:widget.org,existing:data));
+    if(!mounted||body==null)return;
+    setState(()=>busy=true);
+    try{
+      final r=await widget.api.request(widget.token,widget.org,'contracts/${widget.id}/metadata',body:body,post:true) as Map<String,dynamic>;
+      if(mounted)setState(()=>data=r);
+    }catch(_){if(mounted){await load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Change not confirmed. Check latest revision.','لم يتأكد التعديل. راجع أحدث نسخة قبل المحاولة.'))));}}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
   Future<void> addAdjustment() async {
     final body=await showDialog<Map<String,Object?>>(context:context,builder:(_)=>_AdjustmentForm(api:widget.api,token:widget.token,org:widget.org));
     if(!mounted||body==null)return;
@@ -491,8 +577,8 @@ class _ContractDetailState extends State<_ContractDetail> {
     finally{if(mounted)setState(()=>busy=false);}
   }
   String alertText(BuildContext c,Map a) {
-    final en={'original_unknown':'Original value not recorded','opening_difference':'Opening balance not reconciled','basis_unknown':'Tax basis not specified','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past end date','end_soon':'Contract end approaching'};
-    final ar={'original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','basis_unknown':'الأساس الضريبي غير محدد','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد'};
+    final en={'original_unknown':'Original value not recorded','opening_difference':'Opening balance not reconciled','basis_unknown':'Tax basis not specified','contract_document_missing':'Contract document missing','boq_missing':'Rate sheet missing','end_unknown':'End date not specified','past_end':'Active contract past end date','end_soon':'Contract end approaching','end_difference':'Calculated and recorded end dates differ'};
+    final ar={'original_unknown':'القيمة الأصلية غير مسجلة','opening_difference':'فرق القيمة الافتتاحية يحتاج مطابقة','basis_unknown':'الأساس الضريبي غير محدد','contract_document_missing':'مستند العقد غير مربوط','boq_missing':'المقايسة غير مربوطة','end_unknown':'تاريخ النهاية غير محدد','past_end':'عقد ساري تجاوز تاريخ النهاية','end_soon':'اقتراب انتهاء العقد','end_difference':'اختلاف النهاية المحسوبة عن المسجلة'};
     return tr(c,en[a['code']]??'Review required',ar[a['code']]??'يحتاج مراجعة');
   }
   @override
@@ -503,12 +589,18 @@ class _ContractDetailState extends State<_ContractDetail> {
     final events=(data?['adjustments'] as List?)??[];
     final alerts=(info['alerts'] as List?)??[];
     return Dialog(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760,maxHeight:760),child:Column(children:[
-      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Contract insight','نظرة على العقد'),style:theme.textTheme.titleLarge)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
+      Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(tr(c,'Contract insight','نظرة على العقد'),style:theme.textTheme.titleLarge)),IconButton(onPressed:busy||data==null?null:editDetails,tooltip:tr(c,'Edit details','تعديل البيانات'),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.close))])),
       if(busy)const LinearProgressIndicator(),
       Expanded(child:failed?Center(child:OutlinedButton(onPressed:busy?null:load,child:Text(tr(c,'Could not load. Retry','تعذر التحميل. أعد المحاولة')))):data==null?const SizedBox():ListView(padding:const EdgeInsets.all(20),children:[
         Text(row['contract_number'].toString(),style:theme.textTheme.labelMedium),
         Text(row['name']?.toString()??'',style:theme.textTheme.headlineSmall),
         Text([row['client_name'],row['sector'],row['project_type'],_statusLabel(c,row['status'] as String?)].where((x)=>x!=null&&x.toString().isNotEmpty).join(' · ')),
+        const SizedBox(height:12),
+        Text(tr(c,'Contract coverage','تغطية العقد'),style:theme.textTheme.titleMedium),
+        Wrap(spacing:6,runSpacing:4,children:[
+          Chip(label:Text(tr(c,(row['scope_en']??row['scope_ar']).toString(),row['scope_ar'].toString())),avatar:const Icon(Icons.location_on_outlined,size:16)),
+          for(final scope in (data?['coverage'] as List?)??[])Chip(label:Text(tr(c,(scope['name_en']??scope['name_ar']).toString(),scope['name_ar'].toString()))),
+        ]),
         const SizedBox(height:16),
         SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(tr(c,'Current approved value','القيمة الحالية المعتمدة')),
@@ -524,13 +616,16 @@ class _ContractDetailState extends State<_ContractDetail> {
         for(final a in alerts) ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.warning_amber_rounded,color:a['severity']=='high'?theme.colorScheme.error:theme.colorScheme.tertiary),title:Text(alertText(c,a as Map)),subtitle:Text((a['evidence'] as Map).entries.map((e)=>e.key=='days'?tr(c,'Days: ${e.value}','الأيام: ${e.value}'):tr(c,'Difference: ${e.value}','الفرق: ${e.value}')).join(' · '))),
         const Divider(),
         Text(tr(c,'Dates & evidence','التواريخ والمستندات'),style:theme.textTheme.titleMedium),
-        for(final item in [[tr(c,'Acceptance date','برقية القبول'),row['acceptance_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'End','النهاية'),row['end_date']],[tr(c,'Stated duration','المدة المسجلة'),row['duration']==null?null:'${row['duration']} ${_unitLabel(c,row['duration_unit'] as String?)}'],[tr(c,'Days to end','الأيام المتبقية'),info['days_to_end']],[tr(c,'Contract document','مستند العقد'),row['document_name']],[tr(c,'Rate sheet','المقايسة'),row['boq_name']]])
+        for(final item in [[tr(c,'Acceptance date','برقية القبول'),row['acceptance_date']],[tr(c,'Start','البداية'),row['start_date']],[tr(c,'Recorded end','النهاية المسجلة'),row['end_date']],[tr(c,'Calculated end','النهاية المحسوبة'),info['suggested_end']],[tr(c,'Stated duration','المدة المسجلة'),row['duration']==null?null:'${row['duration']} ${_unitLabel(c,row['duration_unit'] as String?)}'],[tr(c,'Days to end','الأيام المتبقية'),info['days_to_end']],[tr(c,'Contract document','مستند العقد'),row['document_name']],[tr(c,'Rate sheet','المقايسة'),row['boq_name']]])
           ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(item[0].toString()),subtitle:Text(item[1]?.toString()??tr(c,'Not recorded','غير مسجل'))),
         if(row['description']?.toString().isNotEmpty??false)Text(row['description'].toString()),
         const Divider(),
         Row(children:[Expanded(child:Text(tr(c,'Approved adjustments','تعديلات القيمة المعتمدة'),style:theme.textTheme.titleMedium)),OutlinedButton.icon(onPressed:busy||row['amount_basis']=='unknown'||['completed','cancelled'].contains(row['status'])?null:addAdjustment,icon:const Icon(Icons.add),label:Text(tr(c,'Add','إضافة')))]),
         if(events.isEmpty) Text(tr(c,'No adjustments recorded','لا توجد تعديلات مسجلة')),
         for(final e in events)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(e['direction']=='increase'?Icons.arrow_upward:Icons.arrow_downward),title:Text('${e['direction']=='increase'?'+':'−'} ${_displayMoney(e['amount'])}'),subtitle:Text('${e['reference']} · ${e['effective_date']}\n${e['reason']}\n${e['document_name']}')),
+        const Divider(),
+        Text(tr(c,'Metadata history','تاريخ تعديل البيانات'),style:theme.textTheme.titleMedium),
+        for(final h in (data?['metadata_history'] as List?)??[])ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.history),title:Text(h['reason'].toString()),subtitle:Text(tr(c,'Revision ${h['revision']} · ${h['created_at']}','نسخة ${h['revision']} · ${h['created_at']}'))),
         const Divider(),
         Text(tr(c,'Work orders and claims: not available yet. No financial coverage metrics are assumed.','أوامر التكليف والمستخلصات: غير متاحة بعد. لم تُفترض قيم للتغطية المالية.')),
         Text(tr(c,'As of ${info['as_of']}','بتاريخ ${info['as_of']}'),style:theme.textTheme.labelSmall),
@@ -566,4 +661,31 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
       OutlinedButton.icon(onPressed:()async{final x=await showDialog<Map<String,dynamic>>(context:c,builder:(_)=>_DocumentSearch(api:widget.api,token:widget.token,org:widget.org));if(mounted&&x!=null)setState(()=>document=x);},icon:const Icon(Icons.attach_file),label:Text(document?['filename']?.toString()??tr(c,'Supporting document','المستند المؤيد'))),
     ])))),
     actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:effective==null||document==null?null:(){if(key.currentState!.validate())Navigator.pop(c,{'direction':direction,'amount':amount.text,'reference':reference.text.trim(),'reason':reason.text.trim(),'effective_date':effective!.toIso8601String().split('T').first,'document_id':document!['id']});},child:Text(tr(c,'Record adjustment','تسجيل التعديل')))]);
+}
+
+
+class _CoveragePicker extends StatefulWidget {
+  const _CoveragePicker({required this.scopes,required this.selected});
+  final List<Map<String,dynamic>> scopes;
+  final Set<String> selected;
+  @override
+  State<_CoveragePicker> createState()=>_CoveragePickerState();
+}
+class _CoveragePickerState extends State<_CoveragePicker> {
+  late final Set<String> selection;
+  String query='';
+  @override
+  void initState(){super.initState();selection={...widget.selected};}
+  @override
+  Widget build(BuildContext c){
+    final rows=widget.scopes.where((r)=>[r['name_ar'],r['name_en'],r['reference_code']].any((v)=>(v??'').toString().toLowerCase().contains(query.trim().toLowerCase())));
+    return AlertDialog(title:Text(tr(c,'Additional contract coverage','تغطية العقد الإضافية')),
+      content:SizedBox(width:460,height:360,child:Column(children:[
+        TextField(onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(c,'Search scopes','بحث في النطاقات'))),
+        Expanded(child:ListView(children:[for(final r in rows) CheckboxListTile(
+          title:Text(tr(c,(r['name_en']??r['name_ar']).toString(),r['name_ar'].toString())),
+          value:selection.contains(r['id']),onChanged:(v)=>setState((){if(v==true&&selection.length<100)selection.add(r['id'] as String);else if(v==false)selection.remove(r['id']);}))])),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(tr(c,'Cancel','إلغاء'))),FilledButton(onPressed:()=>Navigator.pop(c,selection),child:Text(tr(c,'Confirm (${selection.length})','تأكيد (${selection.length})')))]);
+  }
 }
