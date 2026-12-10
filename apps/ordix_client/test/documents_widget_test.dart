@@ -58,7 +58,7 @@ class FakeDocuments implements DocumentsRepository {
 
   @override
   Future<void> upload(String token, String org, String name, Uint8List bytes, {String? folder}) async {
-    records.add(DocumentRecord(id: 'test', name: name, mediaType: 'application/pdf',
+    records.add(DocumentRecord(id: 'test-${records.length}', name: name, mediaType: 'application/pdf',
       size: bytes.length, createdAt: DateTime.utc(2026, 1, 1), folderId: folder));
   }
 

@@ -2,6 +2,7 @@
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 from .domain import DocumentInvalid, MAX_BYTES
 
@@ -17,7 +18,7 @@ def pdf_preview(data: bytes) -> bytes:
         result = subprocess.run(
             [sys.executable, "-m", "app.modules.documents.pdf_worker"],
             input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=15, check=False,
+            timeout=15, check=False, cwd=Path(__file__).resolve().parents[3],
         )
         if result.returncode != 0 or not result.stdout.startswith(b"\xff\xd8\xff") or len(result.stdout) > MAX_BYTES:
             raise DocumentInvalid()

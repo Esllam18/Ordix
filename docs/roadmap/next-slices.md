@@ -30,3 +30,6 @@ Migration 0006, private local UUID storage, owner-only upload/list/download, con
 
 ## Library checkpoint
 0008 folder hierarchy, scoped file moves, immutable document versions, historical downloads and associated Flutter controls committed. Integration and widget checks added; execution pending. Next: verify migration with a backup and complete local quality gate before batch upload, PDF preview, Office files and R2. No business contract logic yet.
+
+## Batch and formats checkpoint
+Sequential independent batch uploads (up to 20), per-file status including uncertain outcomes, DOCX/XLSX structural validation, and first-page PDF raster preview implemented. Local runtime still needs full verification. No Office rendering, byte-level progress, automatic retry, cloud storage or malware scanning. Next: private R2 adapter and verified backup/recovery, only after local smoke gate.

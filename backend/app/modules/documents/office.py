@@ -1,5 +1,6 @@
 """Bounded structural checks for Office Open XML packages; not a malware scanner."""
 from io import BytesIO
+import zlib
 from pathlib import PurePosixPath
 from zipfile import BadZipFile, ZipFile
 from defusedxml.ElementTree import fromstring
@@ -47,5 +48,5 @@ def valid_office(data: bytes, media: str) -> bool:
                 e.get("PartName") == "/" + main and e.get("ContentType") == content_type
                 for e in root.findall(ns + "Override")
             )
-    except (BadZipFile, OSError, ValueError, KeyError, RuntimeError, ParseError, DefusedXmlException, NotImplementedError):
+    except (BadZipFile, OSError, ValueError, KeyError, RuntimeError, ParseError, DefusedXmlException, NotImplementedError, zlib.error):
         return False
