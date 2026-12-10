@@ -1,4 +1,5 @@
 from uuid import UUID
+from pydantic import BaseModel, ConfigDict
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.core.database import get_engine
@@ -57,6 +58,27 @@ def contracts(organization_id: UUID, response: Response, q: str = Query("", max_
 @router.post("/contracts", status_code=201)
 def create_contract(organization_id: UUID, body: ContractInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
     return run(response, lambda: repo.create_contract(user.id, str(organization_id), body))
+
+
+@router.get("/contract-portfolio")
+def portfolio(organization_id: UUID, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response,lambda:repo.portfolio(user.id,str(organization_id)))
+
+
+class AreaLinkInput(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    scope_id: UUID
+    area_id: UUID
+
+
+@router.get("/scope-area-links")
+def area_links(organization_id: UUID, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response,lambda:repo.area_links(user.id,str(organization_id)))
+
+
+@router.post("/scope-area-links",status_code=201)
+def add_area_link(organization_id: UUID, body: AreaLinkInput, response: Response, user: User = Depends(current_user), repo: ContractRepository = Depends(repository)):
+    return run(response,lambda:repo.add_area_link(user.id,str(organization_id),str(body.scope_id),str(body.area_id)))
 
 
 @router.get("/contracts/{contract_id}")

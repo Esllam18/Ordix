@@ -10,6 +10,7 @@ from app.modules.organizations.team_repository import SqlTeamRepository
 from app.modules.organizations.team_domain import TeamMissing, TeamConflict
 from .insights import contract_insights
 from .timing import suggested_end
+from .portfolio import portfolio_summary
 
 
 class ContractRepository(SqlTeamRepository):
@@ -237,3 +238,46 @@ class ContractRepository(SqlTeamRepository):
                 {"org":org,"id":cid,"rev":rev,"actor":actor,"reason":body.reason,"before":json.loads(json.dumps(old,default=str)),"after":json.loads(json.dumps(new,default=str))})
             self._event(c,actor,org,cid,"contract.metadata_changed")
             return self._detail(c,org,cid)
+
+
+    def area_links(self, actor, org):
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.read")
+            return [dict(r) for r in c.execute(text(
+                "SELECT scope_id,area_id FROM scope_area_links WHERE organization_id=:org ORDER BY scope_id,area_id"
+            ),{"org":org}).mappings()]
+
+    def add_area_link(self,actor,org,scope_id,area_id):
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.manage",write=True)
+            if scope_id == area_id:
+                raise TeamConflict()
+            count=c.execute(text("SELECT count(*) FROM organization_scopes WHERE organization_id=:org AND active=true AND id IN (:scope,:area)"),
+                {"org":org,"scope":scope_id,"area":area_id}).scalar_one()
+            if count != 2:
+                raise TeamMissing()
+            # A label may be linked under multiple parents, but cycles are forbidden.
+            cycle=c.execute(text(
+                "WITH RECURSIVE descendants(id) AS (SELECT area_id FROM scope_area_links WHERE organization_id=:org AND scope_id=:area "
+                "UNION SELECT l.area_id FROM scope_area_links l JOIN descendants d ON d.id=l.scope_id WHERE l.organization_id=:org) "
+                "SELECT id FROM descendants WHERE id=:scope"
+            ),{"org":org,"scope":scope_id,"area":area_id}).scalar_one_or_none()
+            if cycle:
+                raise TeamConflict()
+            result=c.execute(text("INSERT INTO scope_area_links (organization_id,scope_id,area_id) VALUES (:org,:scope,:area) ON CONFLICT DO NOTHING"),
+                {"org":org,"scope":scope_id,"area":area_id})
+            if result.rowcount:
+                self._event(c,actor,org,scope_id,"scope.area_linked")
+            return {"scope_id":scope_id,"area_id":area_id}
+
+    def portfolio(self,actor,org):
+        with self.engine.begin() as c:
+            self._authorize(c,actor,org,"contracts.read")
+            rows=c.execute(text(
+                "SELECT t.id,t.contract_number,t.name,t.status,t.currency,t.amount_basis,t.contract_value,t.original_value,t.end_date,t.document_id,t.boq_document_id,"
+                "t.contract_value-t.original_value-coalesce(a.net,0) AS opening_difference FROM contracts t "
+                "LEFT JOIN (SELECT contract_id,sum(CASE WHEN direction='increase' THEN amount ELSE -amount END) AS net "
+                "FROM contract_adjustments WHERE organization_id=:org GROUP BY contract_id) a ON a.contract_id=t.id "
+                "WHERE t.organization_id=:org ORDER BY t.id"
+            ),{"org":org}).mappings().all()
+            return portfolio_summary(rows,datetime.now(ZoneInfo("Africa/Cairo")).date())
