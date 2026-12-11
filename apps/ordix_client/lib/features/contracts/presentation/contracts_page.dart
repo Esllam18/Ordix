@@ -183,7 +183,14 @@ class _RegisterState extends ConsumerState<_Register> {
         Text(title,style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700)),
         Text(tr(context,'Manage company scopes and their linked areas.','إدارة نطاقات الشركة والمناطق المرتبطة بها.'),style:theme.textTheme.bodyMedium),
         const SizedBox(height:16),
-      ] else SignalPageHeading(path: tr(context, 'WORKSPACE / OPERATIONS', 'مساحة العمل / العمليات'), title: title, subtitle: widget.workspace.name),
+      ] else ...[
+        Text(tr(context,'COMMERCIAL / CONTRACTS','السجل التجاري / العقود'),style:theme.textTheme.labelSmall),
+        const SizedBox(height:6),
+        Text(title,style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
+        const SizedBox(height:5),
+        Text(tr(context,'Register contracts and manage their approved values.','سجّل العقود وأدر قيمها المعتمدة.'),style:theme.textTheme.bodyMedium),
+        const SizedBox(height:16),
+      ],
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(onPressed: busy ? null : widget.showScopes ? addScope : addContract,
           icon: const Icon(Icons.add), label: Text(widget.showScopes ? tr(context, 'New scope', 'إضافة نطاق') : tr(context, 'New contract', 'إضافة عقد'))),
@@ -272,8 +279,14 @@ class _RegisterState extends ConsumerState<_Register> {
         if (!busy && error == null) Text(tr(context,'${contracts.length} contracts on this page','${contracts.length} عقد في الصفحة الحالية'), style: theme.textTheme.labelMedium),
         const SizedBox(height: 8),
         if (contracts.isEmpty && !busy && error == null) SignalPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr(context, 'No contracts found.', 'لا توجد عقود مطابقة.'), style: theme.textTheme.titleMedium),
-          if (appliedQuery.isNotEmpty || scopeFilter != null) TextButton(onPressed: () { search.clear(); appliedQuery = ''; scopeFilter = null; offset = 0; load(); }, child: Text(tr(context,'Clear filters','مسح الفلاتر'))),
+          Icon(Icons.assignment_outlined,size:36,color:theme.colorScheme.primary),
+          const SizedBox(height:12),
+          Text(appliedQuery.isNotEmpty||scopeFilter!=null?tr(context,'No contracts found.','لا توجد عقود مطابقة.'):tr(context,'Register your first contract','سجّل أول عقد'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+          const SizedBox(height:8),
+          Text(tr(context,'Start with the contract identity, scope and approved value.','ابدأ ببيانات العقد والنطاق والقيمة المعتمدة.'),style:theme.textTheme.bodyMedium),
+          const SizedBox(height:12),
+          if (appliedQuery.isNotEmpty || scopeFilter != null) TextButton(onPressed: () { search.clear(); appliedQuery = ''; scopeFilter = null; offset = 0; load(); }, child: Text(tr(context,'Clear filters','مسح الفلاتر')))
+          else FilledButton.icon(onPressed:busy?null:addContract,icon:const Icon(Icons.add),label:Text(tr(context,'Create first contract','إضافة أول عقد'))),
         ])),
         LayoutBuilder(builder: (context, constraints) {
           final two = constraints.maxWidth >= 780 && MediaQuery.textScalerOf(context).scale(14) <= 20;
@@ -402,7 +415,10 @@ class _ContractFormState extends State<_ContractForm> {
   }
 
   void submit(){
-    if(!form.currentState!.validate()||(start!=null&&end!=null&&end!.isBefore(start!)))return;
+    if(!form.currentState!.validate()||(start!=null&&end!=null&&end!.isBefore(start!))){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr(context,'Review required fields and contract dates before saving.','راجع الحقول المطلوبة وتواريخ العقد قبل الحفظ.'))));
+      return;
+    }
     final common=<String,Object?>{
       'name':name.text.trim().isEmpty?null:name.text.trim(),'client_name':client.text.trim().isEmpty?null:client.text.trim(),
       'sector':sector.text.trim().isEmpty?null:sector.text.trim(),'project_type':project.text.trim().isEmpty?null:project.text.trim(),
@@ -448,16 +464,58 @@ class _ContractFormState extends State<_ContractForm> {
     final picked = await showDatePicker(context: context, initialDate: acceptance ?? DateTime.now(), firstDate: DateTime(1900), lastDate: DateTime(2200));
     if (mounted && picked != null) setState(() => acceptance = picked);
   }
+  Widget pair(Widget first,Widget second)=>LayoutBuilder(builder:(context,constraints){
+    if(constraints.maxWidth<580||MediaQuery.textScalerOf(context).scale(14)>20)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[first,const SizedBox(height:14),second]);
+    return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:first),const SizedBox(width:14),Expanded(child:second)]);
+  });
+
+  Widget section(String title,String subtitle,IconData icon,List<Widget> fields){
+    final theme=Theme.of(context),colors=theme.colorScheme;
+    return DecoratedBox(decoration:BoxDecoration(color:colors.surface,border:Border.all(color:colors.outlineVariant),borderRadius:BorderRadius.circular(12)),
+      child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Container(width:34,height:34,decoration:BoxDecoration(color:colors.primaryContainer,borderRadius:BorderRadius.circular(8)),child:Icon(icon,size:18,color:colors.onPrimaryContainer)),
+          const SizedBox(width:10),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(title,style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
+            const SizedBox(height:3),
+            Text(subtitle,style:theme.textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
+          ])),
+        ]),
+        const SizedBox(height:18),
+        for(var i=0;i<fields.length;i++)...[if(i>0)const SizedBox(height:14),fields[i]],
+      ])));
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(editing?tr(context,'Edit contract details','تعديل بيانات العقد'):tr(context, 'New contract', 'إضافة عقد')),
-    content: SizedBox(width: 520, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextFormField(controller: number, readOnly: editing, onChanged: (_) => setState(() {}), maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number','رقم العقد')), validator: requiredField),
-      FormField<String>(
-        initialValue: scope,
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context),colors=theme.colorScheme;
+    return Dialog(
+      insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:16),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),
+      backgroundColor:theme.scaffoldBackgroundColor,
+      child:SizedBox(width:960,height:MediaQuery.sizeOf(context).height*.90,child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(20,16,20,12),child:Row(children:[
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(tr(context,'CONTRACT REGISTER','سجل العقود'),style:theme.textTheme.labelSmall?.copyWith(color:colors.primary)),
+            const SizedBox(height:4),
+            Text(editing?tr(context,'Edit contract details','تعديل بيانات العقد'):tr(context,'New contract','إضافة عقد'),style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
+            const SizedBox(height:4),
+            Text(tr(context,'Fields marked * are required.','الحقول المميزة بـ * مطلوبة.'),style:theme.textTheme.bodySmall),
+          ])),
+          IconButton(tooltip:tr(context,'Close','إغلاق'),onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
+        ])),
+        const Divider(height:1),
+        Expanded(child:Form(key:form,child:SingleChildScrollView(
+          key:const Key('contract-form-scroll'),
+          padding:const EdgeInsets.all(16),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            section(tr(context,'01 · Contract identity','01 · بيانات العقد'),tr(context,'Number, scope and contracting details','رقم العقد والنطاق وبيانات التعاقد'),Icons.assignment_outlined,[
+              pair(TextFormField(key:const Key('contract-number'),controller: number, readOnly: editing, onChanged: (_) => setState(() {}), maxLength: 160, decoration: InputDecoration(labelText: tr(context,'Contract number *','رقم العقد *'),counterText:''), validator: requiredField),FormField<String>(
+        key:const Key('contract-scope'),initialValue: scope,
         validator: requiredField,
         builder: (field) => InputDecorator(
-          decoration: InputDecoration(labelText: tr(context,'Scope','النطاق'), errorText: field.errorText),
+          decoration: InputDecoration(labelText: tr(context,'Scope *','النطاق *'), errorText: field.errorText),
           child: InkWell(
             onTap: editing?null:() async {
               final picked = await showDialog<String>(context: context, builder: (context) => _ScopeSearch(scopes: widget.scopes));
@@ -469,53 +527,68 @@ class _ContractFormState extends State<_ContractForm> {
             ]),
           ),
         ),
-      ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(onPressed:scope==null?null:chooseCoverage,icon:const Icon(Icons.account_tree_outlined),
+      )),
+              Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                OutlinedButton.icon(onPressed:scope==null?null:chooseCoverage,icon:const Icon(Icons.account_tree_outlined),
         label:Text(tr(context,'Additional coverage (${additional.length})','نطاقات ومناطق إضافية (${additional.length})'))),
       if(additional.isNotEmpty) Wrap(spacing:6,runSpacing:4,children:[for(final id in additional) Chip(label:Text(scopeName(id)),onDeleted:()=>setState(()=>additional.remove(id)))]),
       Text(tr(context,'Coverage is explicit, not inferred from geography.','التغطية محددة حسب العقد، ولا تُفترض من التقسيم الجغرافي.'),style:Theme.of(context).textTheme.bodySmall),
-      TextFormField(controller: name, maxLength: 240, decoration: InputDecoration(labelText: tr(context,'Contract name (optional)','اسم العقد (اختياري)'))),
-      TextFormField(controller: client, maxLength: 200, decoration: InputDecoration(labelText: tr(context,'Client','العميل')), validator: editing?null:requiredField),
-      TextFormField(controller: sector, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Contracting sector','قطاع التعاقد'))),
+              ]),
+              TextFormField(controller: name, maxLength: 240, decoration: InputDecoration(labelText: tr(context,'Contract name (optional)','اسم العقد (اختياري)'),counterText:'')),
+              pair(TextFormField(controller: client, maxLength: 200, decoration: InputDecoration(labelText: tr(context,'Client','العميل'),counterText:''), validator: editing?null:requiredField),TextFormField(controller: project, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Project type','نوع المشروع'),counterText:''))),
+              Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                TextFormField(controller: sector, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Contracting sector','قطاع التعاقد'),counterText:'')),
       if (sectorHint != null) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
         onPressed: () => setState(() => sector.text = tr(context,sectorHint!, const {'Planning / networks':'التخطيط والشبكات','Network implementation':'تنفيذ الشبكات','Power':'الباور','Engineering consulting':'الاستشارات الهندسية'}[sectorHint] ?? sectorHint!)),
         icon: const Icon(Icons.auto_awesome, size: 16), label: Text(tr(context,'Use suggested sector (verify)','استخدم القطاع المقترح بعد التحقق')))),
-      TextFormField(controller: project, maxLength: 120, decoration: InputDecoration(labelText: tr(context,'Project type','نوع المشروع'))),
-      if(!editing)...[
-      TextFormField(controller: original, validator: (v) => v == null || v.trim().isEmpty ? null : money(v), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context,'Original value (if known)','القيمة الأصلية إن كانت معروفة'))),
-      TextFormField(controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Current approved value','القيمة الحالية المعتمدة'))),
-      const SizedBox(height: 12),
-      TextFormField(controller: currency, maxLength: 3, textCapitalization: TextCapitalization.characters,
-        validator: (v) => RegExp(r'^[A-Z]{3}$').hasMatch(v ?? '') ? null : tr(context,'Three-letter currency','رمز عملة من 3 أحرف'), decoration: InputDecoration(labelText: tr(context,'Currency','العملة'))),
-      DropdownButtonFormField<String>(initialValue: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
-        items: [for (final k in ['unknown','before_tax','including_tax']) DropdownMenuItem(value:k, child:Text(_basisLabel(context,k)))], onChanged:(v) => setState(()=>basis=v!)),
-      ] else Text(tr(context,'Financial values are changed only through approved adjustments.','القيم المالية تتغير فقط من خلال التعديلات المعتمدة.')),
-      DropdownButtonFormField<String>(initialValue: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
+              ]),
+              DropdownButtonFormField<String>(isExpanded:true,initialValue: status, decoration: InputDecoration(labelText: tr(context,'Status','الحالة')),
         items: [for (final k in ['unknown','draft','active','suspended','completed','cancelled']) DropdownMenuItem(value:k, child:Text(_statusLabel(context,k)))], onChanged:(v) => setState(()=>status=v!)),
-      const SizedBox(height: 12),
-      TextFormField(controller: duration, onChanged:(_)=>setState((){}), keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
-        validator:(v) { if(v==null || v.trim().isEmpty) return null; final n=int.tryParse(v); return n!=null && n>0 && n<=36500 ? null : tr(context,'Invalid duration','مدة غير صحيحة'); }),
-      DropdownButtonFormField<String>(initialValue:durationUnit, items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!)),
-      DropdownButtonFormField<String>(initialValue:convention,decoration:InputDecoration(labelText:tr(context,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(context,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(context,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(context,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
-      Wrap(spacing: 8, children: [
+            ]),
+            const SizedBox(height:14),
+            section(tr(context,'02 · Financial terms','02 · البيانات المالية'),tr(context,'Approved amounts, currency and tax basis','القيم المعتمدة والعملة والأساس الضريبي'),Icons.account_balance_wallet_outlined,[
+              if(!editing)...[
+                pair(TextFormField(controller: original, validator: (v) => v == null || v.trim().isEmpty ? null : money(v), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context,'Original value (if known)','القيمة الأصلية إن كانت معروفة'))),TextFormField(key:const Key('contract-current-value'),controller: value, keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: money, decoration: InputDecoration(labelText: tr(context,'Current approved value *','القيمة الحالية المعتمدة *')))),
+                pair(TextFormField(controller: currency, maxLength: 3, textCapitalization: TextCapitalization.characters,
+        validator: (v) => RegExp(r'^[A-Z]{3}$').hasMatch(v ?? '') ? null : tr(context,'Three-letter currency','رمز عملة من 3 أحرف'), decoration: InputDecoration(labelText: tr(context,'Currency','العملة'),counterText:'')),DropdownButtonFormField<String>(isExpanded:true,initialValue: basis, decoration: InputDecoration(labelText: tr(context,'Amount basis','الأساس الضريبي')),
+        items: [for (final k in ['unknown','before_tax','including_tax']) DropdownMenuItem(value:k, child:Text(_basisLabel(context,k)))], onChanged:(v) => setState(()=>basis=v!))),
+              ] else Text(tr(context,'Financial values are changed only through approved adjustments.','القيم المالية تتغير فقط من خلال التعديلات المعتمدة.')),
+            ]),
+            const SizedBox(height:14),
+            section(tr(context,'03 · Contract dates','03 · المدة والتواريخ'),tr(context,'Record the actual dates and duration from the contract','سجّل المدة والتواريخ من مستند العقد'),Icons.calendar_month_outlined,[
+              pair(TextFormField(controller: duration, onChanged:(_)=>setState((){}), keyboardType:TextInputType.number, decoration:InputDecoration(labelText:tr(context,'Stated duration (optional)','المدة المذكورة (اختياري)')),
+        validator:(v) { if(v==null || v.trim().isEmpty) return null; final n=int.tryParse(v); return n!=null && n>0 && n<=36500 ? null : tr(context,'Invalid duration','مدة غير صحيحة'); }),DropdownButtonFormField<String>(isExpanded:true,initialValue:durationUnit,decoration:InputDecoration(labelText:tr(context,'Duration unit','وحدة المدة')), items:[for(final k in ['days','months','years']) DropdownMenuItem(value:k,child:Text(_unitLabel(context,k)))],onChanged:(v)=>setState(()=>durationUnit=v!))),
+              DropdownButtonFormField<String>(isExpanded:true,initialValue:convention,decoration:InputDecoration(labelText:tr(context,'End-date convention','طريقة حساب النهاية')),items:[DropdownMenuItem(value:'unknown',child:Text(tr(context,'Not specified','غير محددة'))),DropdownMenuItem(value:'anniversary',child:Text(tr(context,'Start plus duration','البداية + المدة'))),DropdownMenuItem(value:'inclusive',child:Text(tr(context,'Last included day','آخر يوم شامل')))],onChanged:(v)=>setState(()=>convention=v!)),
+              Wrap(spacing: 8, runSpacing:8, children: [
         OutlinedButton(onPressed: chooseAcceptance, child: Text(date(acceptance) ?? tr(context,'Acceptance date','تاريخ برقية القبول'))),
         OutlinedButton(onPressed: () => chooseDate(true), child: Text(date(start) ?? tr(context,'Start date','تاريخ البداية'))),
         OutlinedButton(onPressed: () => chooseDate(false), child: Text(date(end) ?? tr(context,'End date','تاريخ النهاية'))),
       ]),
-      if(suggestedEnd!=null) ListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,'Calculated end: ${date(suggestedEnd)}','النهاية المحسوبة: ${date(suggestedEnd)}')),subtitle:Text(tr(context,'Check against official contract dates','راجع التاريخ مع مستند العقد')),trailing:TextButton(onPressed:()=>setState(()=>end=suggestedEnd),child:Text(tr(context,'Use','استخدام')))),
+              Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                if(suggestedEnd!=null) ListTile(contentPadding:EdgeInsets.zero,title:Text(tr(context,'Calculated end: ${date(suggestedEnd)}','النهاية المحسوبة: ${date(suggestedEnd)}')),subtitle:Text(tr(context,'Check against official contract dates','راجع التاريخ مع مستند العقد')),trailing:TextButton(onPressed:()=>setState(()=>end=suggestedEnd),child:Text(tr(context,'Use','استخدام')))),
       if (start != null && end != null && end!.isBefore(start!)) Text(tr(context,'End date precedes start date','تاريخ النهاية يسبق البداية'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      if(!editing)...[
+              ]),
+            ]),
+            const SizedBox(height:14),
+            section(tr(context,'04 · Documents and notes','04 · المستندات والملاحظات'),tr(context,'Link existing evidence and keep any relevant notes','اربط المستندات الموجودة وأضف الملاحظات اللازمة'),Icons.folder_outlined,[
+              if(!editing)...[
       OutlinedButton.icon(onPressed: () => chooseDocument(), icon: const Icon(Icons.attach_file), label: Text(documentName ?? tr(context,'Link existing document (optional)','ربط مستند موجود (اختياري)'))),
       if (document != null) TextButton(onPressed: () => setState(() {document = null; documentName = null;}), child: Text(tr(context,'Remove attachment','إزالة المرفق'))),
       OutlinedButton.icon(onPressed: () => chooseDocument(excel:true), icon:const Icon(Icons.table_chart_outlined), label:Text(boqName ?? tr(context,'Link rate sheet (XLSX)','ربط مقايسة Excel'))),
       if (boq != null) TextButton(onPressed:()=>setState((){boq=null;boqName=null;}),child:Text(tr(context,'Remove rate sheet','إزالة المقايسة'))),
       ] else TextFormField(controller:reason,maxLength:2000,maxLines:2,decoration:InputDecoration(labelText:tr(context,'Reason for change','سبب التعديل')),validator:requiredField),
-      TextFormField(controller:description,maxLength:4000,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Description','الوصف والملاحظات'))),
-    ])))),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context,'Cancel','إلغاء'))),
-      FilledButton(onPressed:submit,child:Text(editing?tr(context,'Save revision','حفظ التعديل'):tr(context,'Save contract','حفظ العقد')))],
-  );
+              TextFormField(controller:description,maxLength:4000,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Description','الوصف والملاحظات'),counterText:'')),
+            ]),
+          ]),
+        ))),
+        const Divider(height:1),
+        Padding(padding:const EdgeInsets.all(14),child:Wrap(alignment:WrapAlignment.end,spacing:10,runSpacing:8,children:[
+          TextButton(onPressed:()=>Navigator.pop(context),child:Text(tr(context,'Cancel','إلغاء'))),
+          FilledButton.icon(key:const Key('contract-save'),onPressed:submit,icon:const Icon(Icons.check,size:18),label:Text(editing?tr(context,'Save revision','حفظ التعديل'):tr(context,'Save contract','حفظ العقد'))),
+        ])),
+      ])),
+    );
+  }
 }
 
 class _DocumentSearch extends StatefulWidget {
