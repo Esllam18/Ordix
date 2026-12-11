@@ -16,8 +16,8 @@ import 'package:ordix_client/features/settings/presentation/preferences_controll
 import 'widget_test.dart' show FakePreferences;
 
 void main() {
-  for (final width in [360.0, 1366.0]) {
-    testWidgets('command center separates action, workflow and finance at $width', (tester) async {
+  for (final (width, empty) in [(360.0, false), (1366.0, false), (1366.0, true)]) {
+    testWidgets('command center separates action, workflow and finance at $width (empty: $empty)', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final requests = <Uri>[];
@@ -25,10 +25,10 @@ void main() {
         requests.add(request.url);
         return http.Response.bytes(utf8.encode(jsonEncode({
           'as_of': '2026-12-11T00:00:00+02:00',
-          'contract_count': 1, 'work_order_count': 1, 'claim_count': 1,
+          'contract_count': empty ? 0 : 1, 'work_order_count': empty ? 0 : 1, 'claim_count': empty ? 0 : 1,
           'alert_count': 0, 'affected_records': 0, 'filtered_count': 0,
           'severity_counts': {}, 'alerts': [],
-          'pipeline': {'phases': [{'name': 'تحت التنفيذ', 'count': 1}], 'overdue': 0, 'follow_up_due': 0, 'untracked': 0, 'finished': 0},
+          'pipeline': {'phases': [{'name': 'تحت التنفيذ', 'count': empty ? 0 : 1}], 'overdue': 0, 'follow_up_due': 0, 'untracked': 0, 'finished': 0},
           'portfolio': {'po_metrics': {'excluded_contracts': 0, 'groups': []}},
           'claim_metrics': {'excluded_orders': 0, 'groups': []},
         })), 200, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -51,6 +51,11 @@ void main() {
       expect(find.text('Could not load command center. No current totals are available.'), findsNothing,
           reason: 'The UTF-8 JSON fixture must load successfully');
       expect(find.text('High priority alerts'), findsOneWidget);
+      expect(find.text('Commercial register'), findsOneWidget);
+      expect(find.text('Operations desk'), findsOneWidget);
+      expect(find.textContaining('Updated ·'), findsOneWidget);
+      expect(find.text('Your workspace is ready'), empty ? findsOneWidget : findsNothing);
+      expect(find.text('Start with contracts'), empty ? findsOneWidget : findsNothing);
       // ContractPortfolio is one eagerly built Column inside the page ListView.
       // Reveal its actual descendant instead of choosing among the shell's
       // multiple Scrollables (desktop also has a scrolling sidebar).
@@ -72,7 +77,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<ChoiceChip>(workflow).selected, isTrue);
       expect(find.text('No matching alerts in the available checks.'), findsNothing);
-      final claimCount = find.text('1 noncancelled claims');
+      final claimCount = find.text(empty ? '0 noncancelled claims' : '1 noncancelled claims');
       await reveal(claimCount);
       expect(find.text('تحت التنفيذ'), findsOneWidget, reason: 'Arabic response text must survive decoding');
       await reveal(finance);

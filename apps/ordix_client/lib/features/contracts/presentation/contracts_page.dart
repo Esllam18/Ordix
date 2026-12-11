@@ -918,13 +918,52 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
   String entityLabel(BuildContext c,String k)=>tr(c,const {'all':'All records','contract':'Contracts','work_order':'Work orders','claim':'Claims'}[k]??k,const {'all':'كل السجلات','contract':'العقود','work_order':'التكليفات','claim':'المستخلصات'}[k]??k);
   String severityLabel(BuildContext c,String k)=>tr(c,const {'all':'All priorities','high':'High priority','warning':'Warning','review':'Needs review'}[k]??k,const {'all':'كل الأولويات','high':'أولوية عالية','warning':'تنبيه','review':'يحتاج مراجعة'}[k]??k);
   Widget metricCard(BuildContext c,String label,Object? value,IconData icon,{bool high=false}){
-    final theme=Theme.of(c);
-    return SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[Expanded(child:Text(value?.toString()??'—',style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700,color:high?theme.colorScheme.error:theme.colorScheme.primary))),Icon(icon,size:20,color:high?theme.colorScheme.error:theme.colorScheme.primary)]),
-      const SizedBox(height:8),
-      Text(label,style:theme.textTheme.labelMedium),
+    final theme=Theme.of(c),colors=theme.colorScheme;
+    return Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Row(children:[
+      Container(width:34,height:34,decoration:BoxDecoration(color:high?colors.errorContainer:colors.primaryContainer,borderRadius:BorderRadius.circular(8)),child:Icon(icon,size:18,color:high?colors.onErrorContainer:colors.onPrimaryContainer)),
+      const SizedBox(width:10),
+      Expanded(child:Text(label,style:theme.textTheme.bodyMedium)),
+      const SizedBox(width:8),
+      Text(value?.toString()??'—',style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700,color:high?colors.error:colors.onSurface)),
     ]));
   }
+
+  Widget surface(BuildContext c,Widget child,{bool accent=false}){
+    final colors=Theme.of(c).colorScheme;
+    return DecoratedBox(decoration:BoxDecoration(
+      color:accent?colors.primaryContainer:colors.surface,
+      border:Border.all(color:accent?colors.primary.withAlpha(90):colors.outlineVariant),
+      borderRadius:BorderRadius.circular(14)),
+      child:Padding(padding:const EdgeInsets.all(18),child:child));
+  }
+
+  Widget commercialMetric(BuildContext c,String title,String subtitle,Object? value,IconData icon,int section){
+    final theme=Theme.of(c),colors=theme.colorScheme;
+    return Material(color:colors.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:colors.outlineVariant)),
+      child:InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>widget.onNavigate(section),child:Padding(
+        padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[
+            Container(width:36,height:36,decoration:BoxDecoration(color:colors.primaryContainer,borderRadius:BorderRadius.circular(9)),child:Icon(icon,size:20,color:colors.onPrimaryContainer)),
+            const Spacer(),Icon(Icons.arrow_forward_ios,size:13,color:colors.onSurfaceVariant),
+          ]),
+          const SizedBox(height:12),
+          Text(value?.toString()??'—',style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.5)),
+          const SizedBox(height:3),
+          Text(title,style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700)),
+          const SizedBox(height:3),
+          Text(subtitle,style:theme.textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
+        ]),
+      )));
+  }
+
+  String updatedLabel(BuildContext c,Object? raw){
+    final timestamp=DateTime.tryParse(raw?.toString()??'');
+    if(timestamp==null)return tr(c,'Update time unavailable','وقت التحديث غير متاح');
+    final local=timestamp.toLocal();
+    final l=MaterialLocalizations.of(c);
+    return tr(c,'Updated','آخر تحديث')+' · '+l.formatMediumDate(local)+' · '+l.formatTimeOfDay(TimeOfDay.fromDateTime(local),alwaysUse24HourFormat:false);
+  }
+
   String evidenceText(BuildContext c,Map a){
     final e=a['evidence'] as Map;
     return [
@@ -949,51 +988,97 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
     final portfolio=(d?['portfolio'] as Map?)??{};
     final claimGroups=(d?['claim_metrics']?['groups'] as List?)??[];
     final poGroups=(portfolio['po_metrics']?['groups'] as List?)??[];
+    final isNew=d!=null&&d['contract_count']==0&&d['work_order_count']==0&&d['claim_count']==0;
+    final nextSection=d==null||d['contract_count']==0?7:d['work_order_count']==0?8:d['claim_count']==0?9:6;
+    final nextLabel=nextSection==7?tr(c,'Open contracts','فتح العقود'):nextSection==8?tr(c,'Open work orders','فتح التكليفات'):nextSection==9?tr(c,'Open claims','فتح المستخلصات'):tr(c,'Open scopes','فتح النطاقات');
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      SignalPageHeading(path:tr(c,'WORKSPACE / COMMAND CENTER','مساحة العمل / مركز القيادة'),title:tr(c,'Command center','مركز القيادة'),subtitle:widget.workspace.name),
-      Wrap(spacing:8,runSpacing:8,children:[
-        for(final entry in [(7,Icons.assignment_outlined,tr(c,'Contracts','العقود')),(8,Icons.playlist_add_check,tr(c,'Work orders','أوامر التكليف')),(9,Icons.receipt_long_outlined,tr(c,'Claims','المستخلصات')),(6,Icons.account_tree_outlined,tr(c,'Scopes','النطاقات'))])
-          OutlinedButton.icon(onPressed:()=>widget.onNavigate(entry.$1),icon:Icon(entry.$2),label:Text(entry.$3)),
-        IconButton(onPressed:busy?null:load,tooltip:tr(c,'Refresh','تحديث'),icon:const Icon(Icons.refresh)),
+      Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr(c,'COMMERCIAL WORKSPACE','مساحة العمل التجارية'),style:theme.textTheme.labelSmall?.copyWith(color:colors.onSurfaceVariant,letterSpacing:.6)),
+          const SizedBox(height:8),
+          Text(tr(c,'Command center','مركز القيادة'),style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.5)),
+          const SizedBox(height:5),
+          Text(widget.workspace.name,style:theme.textTheme.bodyMedium?.copyWith(color:colors.onSurfaceVariant)),
+        ])),
+        const SizedBox(width:8),
+        IconButton.outlined(onPressed:busy?null:load,tooltip:tr(c,'Refresh','تحديث'),icon:const Icon(Icons.refresh)),
       ]),
-      const SizedBox(height:16),
-      if(busy)const LinearProgressIndicator(),
-      if(failed)SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(tr(c,'Could not load command center. No current totals are available.','تعذر تحميل مركز القيادة. لا توجد إجماليات حالية متاحة.')),TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة')))])),
       if(d!=null)...[
+        const SizedBox(height:8),
+        Text(updatedLabel(c,d['as_of']),style:theme.textTheme.labelSmall?.copyWith(color:colors.onSurfaceVariant)),
+      ],
+      const SizedBox(height:22),
+      if(busy)const LinearProgressIndicator(),
+      if(failed)surface(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(tr(c,'Could not load command center. No current totals are available.','تعذر تحميل مركز القيادة. لا توجد إجماليات حالية متاحة.')),
+        TextButton(onPressed:load,child:Text(tr(c,'Retry','إعادة المحاولة'))),
+      ])),
+      if(d!=null)...[
+        if(isNew)...[
+          surface(c,LayoutBuilder(builder:(c,constraints){
+            final words=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(tr(c,'GET STARTED','ابدأ العمل'),style:theme.textTheme.labelSmall?.copyWith(color:colors.onPrimaryContainer,fontWeight:FontWeight.w700)),
+              const SizedBox(height:8),
+              Text(tr(c,'Your workspace is ready','مساحة عملك جاهزة'),style:theme.textTheme.headlineSmall?.copyWith(color:colors.onPrimaryContainer,fontWeight:FontWeight.w800)),
+              const SizedBox(height:6),
+              Text(tr(c,'Review your scopes, then register your first contract. Work orders and claims follow.','راجع النطاقات ثم سجّل أول عقد، وبعده أوامر التكليف والمستخلصات.'),style:TextStyle(color:colors.onPrimaryContainer)),
+              const SizedBox(height:14),
+              Wrap(spacing:8,runSpacing:8,children:[
+                FilledButton.icon(onPressed:()=>widget.onNavigate(7),icon:const Icon(Icons.arrow_forward),label:Text(tr(c,'Start with contracts','ابدأ بالعقود'))),
+                OutlinedButton.icon(onPressed:()=>widget.onNavigate(6),icon:const Icon(Icons.account_tree_outlined),label:Text(tr(c,'Review scopes','مراجعة النطاقات'))),
+              ]),
+            ]);
+            if(constraints.maxWidth<650)return words;
+            return Row(children:[
+              Expanded(child:words),
+              const SizedBox(width:24),
+              SizedBox(width:190,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                for(final item in [(Icons.account_tree_outlined,tr(c,'Scopes','النطاقات')),(Icons.assignment_outlined,tr(c,'Contracts','العقود')),(Icons.playlist_add_check,tr(c,'Work orders','التكليفات')),(Icons.receipt_long_outlined,tr(c,'Claims','المستخلصات'))]) Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Icon(item.$1,size:18,color:colors.onPrimaryContainer),const SizedBox(width:10),Expanded(child:Text(item.$2,style:TextStyle(color:colors.onPrimaryContainer)))])),
+              ])),
+            ]);
+          }),accent:true),
+          const SizedBox(height:20),
+        ],
+        Row(children:[
+          Expanded(child:Text(tr(c,'Commercial register','السجل التجاري'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700))),
+          TextButton.icon(onPressed:()=>widget.onNavigate(6),icon:const Icon(Icons.account_tree_outlined,size:18),label:Text(tr(c,'Scopes','النطاقات'))),
+        ]),
+        const SizedBox(height:8),
         LayoutBuilder(builder:(c,constraints){
-          final largeText=MediaQuery.textScalerOf(c).scale(14)>20;
-          final n=constraints.maxWidth>=900&&!largeText?4:constraints.maxWidth>=300&&!largeText?2:1;
-          final width=(constraints.maxWidth-12*(n-1))/n;
+          final n=constraints.maxWidth>=670&&MediaQuery.textScalerOf(c).scale(14)<=20?3:1;
+          final w=(constraints.maxWidth-12*(n-1))/n;
           return Wrap(spacing:12,runSpacing:12,children:[
-            SizedBox(width:width,child:metricCard(c,tr(c,'High priority alerts','تنبيهات عالية الأولوية'),counts['high']??0,Icons.error_outline,high:(counts['high']??0)>0)),
-            SizedBox(width:width,child:metricCard(c,tr(c,'Affected records','سجلات تحتاج تدخل'),d['affected_records'],Icons.fact_check_outlined)),
-            SizedBox(width:width,child:metricCard(c,tr(c,'Overdue claims','مستخلصات متأخرة'),pipeline['overdue'],Icons.schedule,high:(pipeline['overdue']??0)>0)),
-            SizedBox(width:width,child:metricCard(c,tr(c,'Follow-up due','متابعة مستحقة'),pipeline['follow_up_due'],Icons.event_available)),
+            SizedBox(width:w,child:commercialMetric(c,tr(c,'Contracts','العقود'),tr(c,'All recorded contracts','كل العقود المسجلة'),d['contract_count'],Icons.assignment_outlined,7)),
+            SizedBox(width:w,child:commercialMetric(c,tr(c,'Work orders','أوامر التكليف'),tr(c,'Noncancelled records','السجلات غير الملغاة'),d['work_order_count'],Icons.playlist_add_check,8)),
+            SizedBox(width:w,child:commercialMetric(c,tr(c,'Claims','المستخلصات'),tr(c,'Noncancelled records','السجلات غير الملغاة'),d['claim_count'],Icons.receipt_long_outlined,9)),
           ]);
         }),
-        const SizedBox(height:12),
-        Text(tr(c,"Contracts: ${d['contract_count']} · Work orders: ${d['work_order_count']} · Claims: ${d['claim_count']}","العقود: ${d['contract_count']} · التكليفات: ${d['work_order_count']} · المستخلصات: ${d['claim_count']}")),
-        const SizedBox(height:16),
-        SignalPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge),
-          Text(tr(c,'Conditional financial and quantity exhaustion scenarios, and current approval bottlenecks.','سيناريوهات استنفاد القيم والكميات، ومراحل الاعتماد المتكدسة حاليًا.')),
-          Text(tr(c,'Requires three complete months of positive recorded consumption. No forecast without sufficient data.','يتطلب استهلاكًا مسجلًا في ثلاثة شهور كاملة متتالية. لا توقع بلا بيانات كافية.'),style:theme.textTheme.bodySmall),
-          FilledButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_PredictiveDialog(api:api,token:token,org:org));if(current)await load();},icon:const Icon(Icons.insights_outlined),label:Text(tr(c,'Explore risks','تحليل المخاطر المستقبلية'))),
-        ])),
-        const SizedBox(height:20),
-        Wrap(spacing:8,runSpacing:8,children:[
-          for(final tab in [('actions',tr(c,'Action priorities','أولويات التدخل'),Icons.fact_check_outlined),('workflow',tr(c,'Claim workflow','مسار المستخلصات'),Icons.route_outlined),('financial',tr(c,'Financial position','الموقف المالي'),Icons.account_balance_wallet_outlined)])
-            ChoiceChip(key:ValueKey('dashboard-${tab.$1}'),avatar:Icon(tab.$3,size:18),label:Text(tab.$2),selected:dashboardSection==tab.$1,onSelected:(_)=>setState(()=>dashboardSection=tab.$1)),
-        ]),
+        const SizedBox(height:24),
+        LayoutBuilder(builder:(c,constraints){
+          final main=surface(c,Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(tr(c,'Operations desk','متابعة الأعمال'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+            const SizedBox(height:12),
+            Wrap(spacing:8,runSpacing:8,children:[
+              for(final tab in [('actions',tr(c,'Action priorities','أولويات التدخل'),Icons.fact_check_outlined),('workflow',tr(c,'Claim workflow','مسار المستخلصات'),Icons.route_outlined),('financial',tr(c,'Financial position','الموقف المالي'),Icons.account_balance_wallet_outlined)])
+                ChoiceChip(key:ValueKey('dashboard-${tab.$1}'),avatar:Icon(tab.$3,size:17),label:Text(tab.$2),selected:dashboardSection==tab.$1,onSelected:(_)=>setState(()=>dashboardSection=tab.$1)),
+            ]),
         if(dashboardSection=='actions')...[
-        const SizedBox(height:20),
-        Text(tr(c,'Act next','أولويات التدخل'),style:theme.textTheme.titleLarge),
+        const SizedBox(height:18),
+        Text(tr(c,'Act next','أولويات التدخل'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
         Text(tr(c,'${d['alert_count']} alerts across ${d['affected_records']} records. One record may need several actions.','${d['alert_count']} تنبيهًا على ${d['affected_records']} سجل. السجل الواحد قد يحتاج أكثر من إجراء.'),style:theme.textTheme.bodySmall),
-        Wrap(spacing:12,runSpacing:8,children:[
+        const SizedBox(height:16),
+        if(alerts.isNotEmpty||severity!='all'||entity!='all')Wrap(spacing:12,runSpacing:12,children:[
           SizedBox(width:210,child:DropdownButtonFormField<String>(isExpanded:true,initialValue:severity,decoration:InputDecoration(labelText:tr(c,'Priority','الأولوية')),items:[for(final k in ['all','high','warning','review'])DropdownMenuItem(value:k,child:Text(severityLabel(c,k)))],onChanged:busy?null:(v){severity=v!;offset=0;load();})),
           SizedBox(width:210,child:DropdownButtonFormField<String>(isExpanded:true,initialValue:entity,decoration:InputDecoration(labelText:tr(c,'Record type','نوع السجل')),items:[for(final k in ['all','contract','work_order','claim'])DropdownMenuItem(value:k,child:Text(entityLabel(c,k)))],onChanged:busy?null:(v){entity=v!;offset=0;load();})),
         ]),
-        if(alerts.isEmpty)SignalPanel(child:Text(tr(c,'No matching alerts in the available checks.','لا توجد تنبيهات مطابقة في الفحوص المتاحة.'))),
+        const SizedBox(height:12),
+        if(alerts.isEmpty)Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(borderRadius:BorderRadius.circular(10),border:Border.all(color:colors.outlineVariant)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Icon(Icons.inbox_outlined,size:30,color:colors.onSurfaceVariant),
+          const SizedBox(height:10),
+          Text(tr(c,'No matching alerts in the available checks.','لا توجد تنبيهات مطابقة في الفحوص المتاحة.')),
+          const SizedBox(height:6),
+          Text(tr(c,'Alerts appear when recorded data requires attention.','تظهر التنبيهات عند وجود بيانات مسجلة تحتاج تدخلًا.'),style:theme.textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
+        ])),
         for(final a in alerts)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Card(elevation:0,margin:EdgeInsets.zero,child:ListTile(
           onTap:busy?null:()=>openAlert(a as Map),
           leading:Icon(a['severity']=='high'?Icons.error_outline:a['severity']=='warning'?Icons.warning_amber_rounded:Icons.fact_check_outlined,color:a['severity']=='high'?colors.error:a['severity']=='warning'?colors.tertiary:colors.primary),
@@ -1047,7 +1132,39 @@ class _PortfolioBodyState extends ConsumerState<_PortfolioBody>{
         if(claimGroups.isEmpty)Text(tr(c,'No comparable PO claim values.','لا توجد قيم مستخلصات قابلة للمقارنة.')),
         Text(tr(c,"Incomparable work orders excluded: ${d['claim_metrics']['excluded_orders']}","تكليفات مستبعدة لعدم إمكانية المقارنة: ${d['claim_metrics']['excluded_orders']}")),
         ],
-        Text(tr(c,"As of ${d['as_of']}","وقت تحديث البيانات: ${d['as_of']}"),style:theme.textTheme.labelSmall),
+          ]));
+          final side=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            surface(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(tr(c,'Attention required','المتابعة المطلوبة'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+              const SizedBox(height:8),
+              metricCard(c,tr(c,'High priority alerts','تنبيهات عالية الأولوية'),counts['high']??0,Icons.error_outline,high:(counts['high']??0)>0),
+              const Divider(height:1),
+              metricCard(c,tr(c,'Affected records','سجلات تحتاج تدخل'),d['affected_records'],Icons.fact_check_outlined),
+              const Divider(height:1),
+              metricCard(c,tr(c,'Overdue claims','مستخلصات متأخرة'),pipeline['overdue'],Icons.schedule,high:(pipeline['overdue']??0)>0),
+              const Divider(height:1),
+              metricCard(c,tr(c,'Follow-up due','متابعة مستحقة'),pipeline['follow_up_due'],Icons.event_available),
+            ])),
+            const SizedBox(height:16),
+            surface(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Icon(Icons.insights_outlined,size:26,color:colors.primary),
+              const SizedBox(height:10),
+              Text(tr(c,'Predictive intelligence','استشراف المخاطر'),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+              const SizedBox(height:8),
+              Text(tr(c,'Exhaustion scenarios and current approval bottlenecks.','سيناريوهات الاستنفاد واختناقات الاعتماد الحالية.'),style:theme.textTheme.bodyMedium),
+              const SizedBox(height:8),
+              Text(tr(c,'Forecasts require three complete months of positive recorded consumption.','التوقعات تتطلب ثلاثة شهور كاملة من الاستهلاك المسجل الموجب.'),style:theme.textTheme.bodySmall?.copyWith(color:colors.onSurfaceVariant)),
+              const SizedBox(height:12),
+              OutlinedButton.icon(onPressed:busy?null:()async{await showDialog<void>(context:c,builder:(_)=>_PredictiveDialog(api:api,token:token,org:org));if(current)await load();},icon:const Icon(Icons.insights_outlined,size:18),label:Text(tr(c,'Explore risks','تحليل المخاطر المستقبلية'))),
+            ])),
+            if(!isNew)...[
+              const SizedBox(height:12),
+              TextButton.icon(onPressed:()=>widget.onNavigate(nextSection),icon:const Icon(Icons.arrow_forward),label:Text(nextLabel)),
+            ],
+          ]);
+          if(constraints.maxWidth>=900&&MediaQuery.textScalerOf(c).scale(14)<=20)return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(flex:2,child:main),const SizedBox(width:16),Expanded(child:side)]);
+          return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[side,const SizedBox(height:16),main]);
+        }),
       ],
     ]);
   }

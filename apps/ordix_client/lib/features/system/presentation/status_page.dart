@@ -19,7 +19,7 @@ class StatusPage extends ConsumerWidget {
     final session = ref.watch(sessionProvider).session;
     final workspace = ref.watch(selectedWorkspaceProvider);
     if(!detailed&&onNavigate!=null&&session!=null&&workspace?.role=='owner'){
-      return ListView(padding:const EdgeInsets.all(24),children:[ContractPortfolio(onNavigate:onNavigate!)]);
+      return ListView(padding:const EdgeInsets.fromLTRB(24,24,24,32),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1440),child:ContractPortfolio(onNavigate:onNavigate!)))]);
     }
     final api = ref.watch(healthProvider);
     final database = ref.watch(databaseReadyProvider);
